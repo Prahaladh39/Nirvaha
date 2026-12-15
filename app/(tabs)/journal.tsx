@@ -13,6 +13,7 @@ import JournalEmptyState from '../../components/journal/JournalEmptyState';
 import JournalList from '../../components/journal/JournalList';
 import JournalDetail from '../../components/journal/JournalDetail';
 import { JournalRepository } from '../../services/journal/JournalRepository';
+import { useAuth } from '../../contexts/AuthContext';
 import { useRecommendations } from '../../contexts/RecommendationContext';
 
 
@@ -22,6 +23,7 @@ export default function JournalScreen() {
     mood?: string;
     prompt?: string;
   }>();
+  const { user } = useAuth();
   const { recordActivityCompletion } = useRecommendations();
   const [showEditor, setShowEditor] = useState(false);
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
@@ -49,20 +51,25 @@ export default function JournalScreen() {
     }
   }, [action, paramMood, paramPrompt]);
 
-  // Load journals from local repository on mount
+  // Reload journals for the currently signed-in account whenever UID changes
   useEffect(() => {
+    let active = true;
     const loadJournals = async () => {
+      setLoading(true);
       try {
         const localEntries = await JournalRepository.getAll();
-        setEntries(localEntries);
+        if (active) setEntries(localEntries);
       } catch (error) {
         console.error("Error loading journals:", error);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     loadJournals();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [user?.uid]);
 
   const handleSave = async (entry: JournalEntry) => {
     try {

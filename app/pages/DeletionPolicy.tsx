@@ -36,6 +36,10 @@ import {
   writeBatch 
 } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
+import { authenticatedRequest } from '../../services/apiClient';
+import { CompanionManager } from '../../services/companion/CompanionManager';
+import { invalidateYogaCache } from '../../services/yogaService';
+import * as FileSystem from 'expo-file-system/legacy';
 import Constants from 'expo-constants';
 
 const BulletItem = ({ text }: { text: string }) => (
@@ -184,62 +188,69 @@ ____________________________________`;
         await reauthenticateWithCredential(user, credential);
       }
 
-      console.warn(`[SECURITY AUDIT] Commencing complete data wipe for user UID: ${user.uid}`);
-
-      // 2. Transactional Firestore Wipe
-      const batch = writeBatch(db);
       const uid = user.uid;
 
-      // Delete Profile Doc
-      const userDocRef = doc(db, 'users', uid);
-      batch.delete(userDocRef);
+      // 1b. Server-side cleanup for Admin-guarded bookings, capacity release, and top-level records
+      try {
+        await authenticatedRequest('/api/account/delete', { method: 'POST' });
+      } catch (serverErr) {
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn('Server account cleanup unavailable or offline:', serverErr);
+        }
+      }
 
-      // Delete Mood Logs
-      const moodLogsRef = collection(db, `users/${uid}/moodLogs`);
-      const moodLogsSnap = await getDocs(moodLogsRef);
-      moodLogsSnap.forEach((doc) => {
-        batch.delete(doc.ref);
-      });
+      // 2. Chunked Firestore Wipe (handles >500 docs safely below Firestore batch ceiling)
+      const refsToDelete = [doc(db, 'users', uid)];
 
-      // Delete Notifications
-      const notificationsRef = collection(db, `users/${uid}/notifications`);
-      const notificationsSnap = await getDocs(notificationsRef);
-      notificationsSnap.forEach((doc) => {
-        batch.delete(doc.ref);
-      });
+      const [
+        moodLogsSnap,
+        journalsSnap,
+        notificationsSnap,
+        recStateSnap,
+        recHistorySnap,
+        yogaSessionsSnap,
+        userPostsSnap,
+      ] = await Promise.all([
+        getDocs(collection(db, `users/${uid}/moodLogs`)),
+        getDocs(collection(db, `users/${uid}/journals`)),
+        getDocs(collection(db, `users/${uid}/notifications`)),
+        getDocs(collection(db, `users/${uid}/recommendationState`)),
+        getDocs(collection(db, `users/${uid}/recommendationHistory`)),
+        getDocs(query(collection(db, 'yoga_sessions'), where('userId', '==', uid))),
+        getDocs(query(collection(db, 'spacePosts'), where('authorId', '==', uid))),
+      ]);
 
-      // Delete Recommendation State & History
-      const recStateRef = collection(db, `users/${uid}/recommendationState`);
-      const recStateSnap = await getDocs(recStateRef);
-      recStateSnap.forEach((doc) => {
-        batch.delete(doc.ref);
-      });
+      moodLogsSnap.forEach((d) => refsToDelete.push(d.ref));
+      journalsSnap.forEach((d) => refsToDelete.push(d.ref));
+      notificationsSnap.forEach((d) => refsToDelete.push(d.ref));
+      recStateSnap.forEach((d) => refsToDelete.push(d.ref));
+      recHistorySnap.forEach((d) => refsToDelete.push(d.ref));
+      yogaSessionsSnap.forEach((d) => refsToDelete.push(d.ref));
+      userPostsSnap.forEach((d) => refsToDelete.push(d.ref));
 
-      const recHistoryRef = collection(db, `users/${uid}/recommendationHistory`);
-      const recHistorySnap = await getDocs(recHistoryRef);
-      recHistorySnap.forEach((doc) => {
-        batch.delete(doc.ref);
-      });
+      for (let i = 0; i < refsToDelete.length; i += 400) {
+        const batch = writeBatch(db);
+        refsToDelete.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
 
-      // Delete User-authored community posts
-      const spacePostsRef = collection(db, 'spacePosts');
-      const userPostsQuery = query(spacePostsRef, where('authorId', '==', uid));
-      const userPostsSnap = await getDocs(userPostsQuery);
-      userPostsSnap.forEach((doc) => {
-        batch.delete(doc.ref);
-      });
+      // 3. Delete per-user local avatar file, clear memory caches & AsyncStorage
+      try {
+        const localAvatar = `${FileSystem.documentDirectory}avatar_${uid}.jpg`;
+        const info = await FileSystem.getInfoAsync(localAvatar);
+        if (info.exists) {
+          await FileSystem.deleteAsync(localAvatar, { idempotent: true });
+        }
+      } catch {
+        // Ignore local file cleanup errors
+      }
 
-      // Commit Firestore deletes
-      await batch.commit();
-      console.warn(`[SECURITY AUDIT] Firestore records successfully purged for UID: ${user.uid}`);
-
-      // 3. Clear all AsyncStorage data
+      CompanionManager.resetAllSessions();
+      invalidateYogaCache();
       await AsyncStorage.clear();
-      console.warn(`[SECURITY AUDIT] Local AsyncStorage successfully cleared`);
 
       // 4. Delete user record in Firebase Auth
       await deleteUser(user);
-      console.warn(`[SECURITY AUDIT] Firebase Auth account successfully deleted`);
 
       Toast.show({
         type: 'success',

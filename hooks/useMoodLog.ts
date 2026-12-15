@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot, where } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, where, limit } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -30,7 +30,8 @@ export function useMoodLog() {
     const q = query(
       collection(db, `users/${uid}/moodLogs`),
       where("timestamp", ">=", sevenDaysAgo.toISOString()),
-      orderBy("timestamp", "asc")
+      orderBy("timestamp", "asc"),
+      limit(100)
     );
 
     const unsubscribe = onSnapshot(

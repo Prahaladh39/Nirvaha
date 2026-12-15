@@ -11,8 +11,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function ProfileHeader() {
-  const { profileName, updateProfileState } = useAuth();
+  const { user, profileName, updateProfileState } = useAuth();
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const avatarStorageKey = `profile_avatar_uri_${user?.uid || 'guest'}`;
+  const avatarFileName = `avatar_${user?.uid || 'guest'}.jpg`;
 
   const [isEditing, setIsEditing] = useState(false);
   const [editedName, setEditedName] = useState('');
@@ -20,21 +22,28 @@ export default function ProfileHeader() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const loadAvatar = async () => {
       try {
-        const savedUri = await AsyncStorage.getItem('profile_avatar_uri');
+        const savedUri = await AsyncStorage.getItem(avatarStorageKey);
         if (savedUri) {
           const fileInfo = await FileSystem.getInfoAsync(savedUri);
-          if (fileInfo.exists) {
+          if (fileInfo.exists && active) {
             setAvatarUri(`${savedUri}?t=${Date.now()}`);
+            return;
           }
         }
+        if (active) setAvatarUri(null);
       } catch (error) {
         console.error('Failed to load avatar:', error);
+        if (active) setAvatarUri(null);
       }
     };
     loadAvatar();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [avatarStorageKey]);
 
   const handlePickImage = async () => {
     try {
@@ -62,7 +71,7 @@ export default function ProfileHeader() {
           { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
         );
 
-        const destUri = `${FileSystem.documentDirectory}avatar.jpg`;
+        const destUri = `${FileSystem.documentDirectory}${avatarFileName}`;
         const fileInfo = await FileSystem.getInfoAsync(destUri);
         if (fileInfo.exists) {
           await FileSystem.deleteAsync(destUri, { idempotent: true });
@@ -72,7 +81,7 @@ export default function ProfileHeader() {
           to: destUri
         });
 
-        await AsyncStorage.setItem('profile_avatar_uri', destUri);
+        await AsyncStorage.setItem(avatarStorageKey, destUri);
         setAvatarUri(`${destUri}?t=${Date.now()}`);
       }
     } catch (error) {

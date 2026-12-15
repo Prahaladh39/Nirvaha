@@ -7,6 +7,7 @@ import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
 import { theme } from '../../constants/theme';
+import { consentService } from '../../services/consent/consentService';
 
 import { TERMS_AND_CONDITIONS, PRIVACY_POLICY, DPDP_ACT_COMPLIANCE, GLOBAL_PRIVACY_PRINCIPLES } from '../../constants/consentData';
 import ConsentModal from './ConsentModal';
@@ -42,6 +43,7 @@ export default function SignInForm() {
     try {
       const trimmedEmail = email.trim();
       const userCredential = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+      await consentService.saveConsent(userCredential.user.uid);
       
 
       

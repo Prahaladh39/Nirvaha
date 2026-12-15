@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, TextInput, Pressable, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform, FlatList } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { ArrowLeft, Send, Heart } from 'lucide-react-native';
-import { doc, onSnapshot, collection, addDoc, serverTimestamp, query, orderBy, getDoc, updateDoc, arrayRemove, arrayUnion } from 'firebase/firestore';
+import { doc, onSnapshot, collection, addDoc, serverTimestamp, query, orderBy, getDoc, updateDoc, arrayRemove, arrayUnion, limit } from 'firebase/firestore';
 import { db, auth } from '../../config/firebase';
 import { theme } from '../../constants/theme';
 import Toast from 'react-native-toast-message';
@@ -52,6 +52,7 @@ export default function SpacePostDetail() {
   const [newComment, setNewComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const likingRef = useRef(false);
 
   const currentUser = auth.currentUser;
 
@@ -73,9 +74,9 @@ export default function SpacePostDetail() {
       setLoading(false);
     });
 
-    // Fetch Comments
+    // Fetch Comments (bounded latest 100)
     const commentsRef = collection(db, 'spacePosts', id, 'comments');
-    const q = query(commentsRef, orderBy('createdAt', 'asc'));
+    const q = query(commentsRef, orderBy('createdAt', 'asc'), limit(100));
     const unsubComments = onSnapshot(q, (snapshot) => {
       const fetched: Comment[] = [];
       snapshot.forEach((doc) => {
@@ -97,6 +98,8 @@ export default function SpacePostDetail() {
       Toast.show({ type: 'info', text1: 'Authentication Required', text2: 'Please log in to like.' });
       return;
     }
+    if (likingRef.current) return;
+    likingRef.current = true;
 
     const postRef = doc(db, 'spacePosts', post.id);
     const hasLiked = post.likedBy?.includes(currentUser.uid);
@@ -115,11 +118,13 @@ export default function SpacePostDetail() {
       }
     } catch (error) {
       console.error("Error toggling like:", error);
+    } finally {
+      likingRef.current = false;
     }
   };
 
   const handleSendComment = async () => {
-    if (!newComment.trim() || !currentUser || !id) return;
+    if (!newComment.trim() || !currentUser || !id || isSubmitting) return;
     
     setIsSubmitting(true);
     try {

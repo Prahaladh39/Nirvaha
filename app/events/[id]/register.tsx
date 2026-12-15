@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -45,6 +45,7 @@ export default function EventRegisterScreen() {
   const [existingBooking, setExistingBooking] = useState<BookingDocument | null>(null);
   const [isLoadingEvent, setIsLoadingEvent] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   // Form State
   const [participantCount, setParticipantCount] = useState(1);
@@ -135,7 +136,7 @@ export default function EventRegisterScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!event) return;
+    if (!event || submitLockRef.current || isSubmitting) return;
     if (!validateForm()) {
       Toast.show({
         type: 'error',
@@ -145,6 +146,7 @@ export default function EventRegisterScreen() {
       return;
     }
 
+    submitLockRef.current = true;
     try {
       setIsSubmitting(true);
 
@@ -227,6 +229,7 @@ export default function EventRegisterScreen() {
         text2: msg,
       });
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
 import Animated, { FadeInDown, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { ChevronRight } from 'lucide-react-native';
@@ -30,15 +30,30 @@ export default function EmotionChips() {
   const { logMoodSelection } = useRecommendations();
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const lastSubmittedRef = useRef<{ label: string; at: number } | null>(null);
+  const loggingRef = useRef(false);
 
   useEffect(() => {
     setSelected(null);
+    lastSubmittedRef.current = null;
   }, [user?.uid]);
   
   const handleSelect = async (label: string) => {
+    const now = Date.now();
+    // Prevent accidental rapid duplicate writes on double-taps of the same mood within 3 seconds
+    if (
+      loggingRef.current ||
+      (lastSubmittedRef.current?.label === label && now - lastSubmittedRef.current.at < 3000)
+    ) {
+      setSelected(label);
+      return;
+    }
+
     setSelected(label);
     logMoodSelection(label);
     if (user) {
+      loggingRef.current = true;
+      lastSubmittedRef.current = { label, at: now };
       try {
         await addDoc(collection(db, `users/${user.uid}/moodLogs`), {
           mood: label,
@@ -48,6 +63,8 @@ export default function EmotionChips() {
       } catch (e) {
         console.warn("Error saving mood to Firestore, kept active for this session:", e);
         Toast.show({ type: 'info', text1: 'Mood noted', text2: 'Recommendations updated for this session.' });
+      } finally {
+        loggingRef.current = false;
       }
     } else {
       Toast.show({ type: 'info', text1: 'Mood selected', text2: 'Recommendations updated.' });
