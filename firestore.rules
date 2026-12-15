@@ -10,6 +10,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
     // User profile document
     match /users/{userId} {
       allow read, write: if isOwner(userId);
@@ -65,8 +69,57 @@ service cloud.firestore {
 
     // Published / featured events (read-only from mobile client; bookings go via backend API)
     match /events/{eventId} {
-      allow read: if resource.data.publicationStatus in ['published', 'featured'];
-      allow write: if false;
+      allow read: if resource.data.publicationStatus in ['published', 'featured'] || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // PRD-03: Yoga Poses (published poses readable dynamically; only admins may write)
+    match /yoga_poses/{poseId} {
+      allow read: if resource.data.publicationStatus == 'published' || isAdmin();
+      allow create, update, delete: if isAdmin()
+        && (
+          request.method == 'delete'
+          || (
+            request.resource.data.englishName is string
+            && request.resource.data.englishName.size() >= 2
+            && request.resource.data.difficulty in ['beginner', 'intermediate', 'advanced']
+            && request.resource.data.publicationStatus in ['draft', 'published', 'archived']
+            && request.resource.data.durationSeconds is number
+            && request.resource.data.durationSeconds >= 5
+          )
+        );
+    }
+
+    // PRD-03: Yoga Practice Sets (published sets readable dynamically; only admins may write)
+    match /yoga_sets/{setId} {
+      allow read: if resource.data.publicationStatus == 'published' || isAdmin();
+      allow create, update, delete: if isAdmin()
+        && (
+          request.method == 'delete'
+          || (
+            request.resource.data.name is string
+            && request.resource.data.name.size() >= 2
+            && request.resource.data.difficulty in ['beginner', 'intermediate', 'advanced']
+            && request.resource.data.publicationStatus in ['draft', 'published', 'archived']
+            && request.resource.data.poses is list
+          )
+        );
+    }
+
+    // PRD-03: User-specific Guided Yoga Practice Sessions
+    match /yoga_sessions/{sessionId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.setId is string
+        && request.resource.data.setId.size() > 0
+        && request.resource.data.status in ['in_progress', 'paused', 'completed', 'abandoned'];
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.setId == resource.data.setId
+        && request.resource.data.status in ['in_progress', 'paused', 'completed', 'abandoned'];
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
     }
 
     // Community Space posts & comments
