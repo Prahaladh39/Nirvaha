@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, SafeAreaView, Platform, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { theme } from '../../constants/theme';
 import { CHARACTERS } from '../../constants/ancientCharacterQuizData';
+import { useRecommendations } from '../../contexts/RecommendationContext';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Sparkles, ArrowRight, ChevronLeft, Share2, Copy } from 'lucide-react-native';
 import ViewShot from 'react-native-view-shot';
@@ -13,6 +14,15 @@ import Toast from 'react-native-toast-message';
 
 export default function QuizResultScreen() {
   const { primary, secondary, percentage } = useLocalSearchParams<{ primary: string; secondary: string; percentage: string }>();
+  const { recordActivityCompletion } = useRecommendations();
+  const completionLoggedRef = useRef(false);
+
+  useEffect(() => {
+    if (!completionLoggedRef.current) {
+      completionLoggedRef.current = true;
+      recordActivityCompletion('core:wisdom-ancient-character', 'wisdom', 'Discover Your Archetype').catch(() => {});
+    }
+  }, [recordActivityCompletion]);
   
   const primaryChar = CHARACTERS[primary] || CHARACTERS['rama'];
   const secondaryChar = CHARACTERS[secondary] || CHARACTERS['sita'];

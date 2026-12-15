@@ -208,6 +208,19 @@ ____________________________________`;
         batch.delete(doc.ref);
       });
 
+      // Delete Recommendation State & History
+      const recStateRef = collection(db, `users/${uid}/recommendationState`);
+      const recStateSnap = await getDocs(recStateRef);
+      recStateSnap.forEach((doc) => {
+        batch.delete(doc.ref);
+      });
+
+      const recHistoryRef = collection(db, `users/${uid}/recommendationHistory`);
+      const recHistorySnap = await getDocs(recHistoryRef);
+      recHistorySnap.forEach((doc) => {
+        batch.delete(doc.ref);
+      });
+
       // Delete User-authored community posts
       const spacePostsRef = collection(db, 'spacePosts');
       const userPostsQuery = query(spacePostsRef, where('authorId', '==', uid));

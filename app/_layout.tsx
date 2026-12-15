@@ -8,6 +8,7 @@ import Toast from 'react-native-toast-message';
 import { SplashScreen } from 'expo-router';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { RecommendationProvider } from '../contexts/RecommendationContext';
 import ConsentGate from '../components/auth/ConsentGate';
 import { initializePushNotifications } from '../services/pushNotifications';
 
@@ -90,7 +91,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProvider>
-          <RootLayoutNav />
+          <RecommendationProvider>
+            <RootLayoutNav />
+          </RecommendationProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, SafeAreaView, Platform, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { theme } from '../../constants/theme';
+import { useRecommendations } from '../../contexts/RecommendationContext';
 import { ChevronLeft, Scale, Play, RefreshCw } from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut, SlideInUp } from 'react-native-reanimated';
 import { 
@@ -15,6 +16,7 @@ const shuffle = <T,>(arr: T[]): T[] => [...arr].sort(() => 0.5 - Math.random());
 type BoardCell = TileData | 'balance_core' | null;
 
 export default function TempleOfBalanceScreen() {
+  const { recordActivityCompletion } = useRecommendations();
   const [gameState, setGameState] = useState<'playing' | 'won' | 'lost'>('playing');
   const [turn, setTurn] = useState(1);
   const [stats, setStats] = useState({ ...INITIAL_STATS });
@@ -229,8 +231,10 @@ export default function TempleOfBalanceScreen() {
     // --- 7. Win/Loss Check ---
     if (Object.values(tempStats).some(v => v === 0)) {
       setGameState('lost');
+      recordActivityCompletion('core:wisdom-temple-balance', 'wisdom', 'Temple of Balance').catch(() => {});
     } else if (turn === 12) {
       setGameState('won');
+      recordActivityCompletion('core:wisdom-temple-balance', 'wisdom', 'Temple of Balance').catch(() => {});
     } else {
       setTurn(t => t + 1);
       setDrawnTiles(shuffle(TILES).slice(0, 3));

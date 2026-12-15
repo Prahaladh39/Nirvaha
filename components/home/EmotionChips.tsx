@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
 import Animated, { FadeInDown, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { ChevronRight } from 'lucide-react-native';
 import { collection, addDoc } from 'firebase/firestore';
-import { db, auth } from '../../config/firebase';
+import { db } from '../../config/firebase';
 import Toast from 'react-native-toast-message';
 import { theme } from '../../constants/theme';
+import { useAuth } from '../../contexts/AuthContext';
+import { useRecommendations } from '../../contexts/RecommendationContext';
 
 interface EmotionDef {
   label: string;
@@ -24,22 +26,31 @@ const emotions: EmotionDef[] = [
 ];
 
 export default function EmotionChips() {
+  const { user } = useAuth();
+  const { logMoodSelection } = useRecommendations();
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [user?.uid]);
   
   const handleSelect = async (label: string) => {
     setSelected(label);
-    const user = auth.currentUser;
+    logMoodSelection(label);
     if (user) {
       try {
         await addDoc(collection(db, `users/${user.uid}/moodLogs`), {
           mood: label,
           timestamp: new Date().toISOString()
         });
-        Toast.show({ type: 'success', text1: 'Mood logged', text2: 'Added to your wellness journey.' });
+        Toast.show({ type: 'success', text1: 'Mood logged', text2: 'Updated your personalized suggestions.' });
       } catch (e) {
-        console.error("Error saving mood", e);
+        console.warn("Error saving mood to Firestore, kept active for this session:", e);
+        Toast.show({ type: 'info', text1: 'Mood noted', text2: 'Recommendations updated for this session.' });
       }
+    } else {
+      Toast.show({ type: 'info', text1: 'Mood selected', text2: 'Recommendations updated.' });
     }
   };
 

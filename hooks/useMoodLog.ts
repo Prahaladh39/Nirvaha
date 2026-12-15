@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { collection, query, orderBy, onSnapshot, where } from 'firebase/firestore';
-import { db, auth } from '../config/firebase';
+import { db } from '../config/firebase';
+import { useAuth } from '../contexts/AuthContext';
 
 export interface MoodEntry {
   id: string;
@@ -9,37 +10,47 @@ export interface MoodEntry {
 }
 
 export function useMoodLog() {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
   const [moodLog, setMoodLog] = useState<MoodEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const user = auth.currentUser;
-    if (!user) {
+    if (!uid) {
+      setMoodLog([]);
       setLoading(false);
       return;
     }
 
+    setLoading(true);
     // Get date for 7 days ago to only pull recent logs
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
     
     const q = query(
-      collection(db, `users/${user.uid}/moodLogs`),
+      collection(db, `users/${uid}/moodLogs`),
       where("timestamp", ">=", sevenDaysAgo.toISOString()),
       orderBy("timestamp", "asc")
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const logs: MoodEntry[] = [];
-      snapshot.forEach((doc) => {
-        logs.push({ id: doc.id, ...doc.data() } as MoodEntry);
-      });
-      setMoodLog(logs);
-      setLoading(false);
-    });
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const logs: MoodEntry[] = [];
+        snapshot.forEach((doc) => {
+          logs.push({ id: doc.id, ...doc.data() } as MoodEntry);
+        });
+        setMoodLog(logs);
+        setLoading(false);
+      },
+      (error) => {
+        console.warn('useMoodLog snapshot error:', error);
+        setLoading(false);
+      }
+    );
 
     return unsubscribe;
-  }, []);
+  }, [uid]);
 
   return { moodLog, loading };
 }

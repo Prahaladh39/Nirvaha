@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator, ScrollView } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import ScreenContainer from '../../components/ui/ScreenContainer';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { Plus, Bookmark } from 'lucide-react-native';
@@ -12,17 +13,41 @@ import JournalEmptyState from '../../components/journal/JournalEmptyState';
 import JournalList from '../../components/journal/JournalList';
 import JournalDetail from '../../components/journal/JournalDetail';
 import { JournalRepository } from '../../services/journal/JournalRepository';
+import { useRecommendations } from '../../contexts/RecommendationContext';
 
 
 export default function JournalScreen() {
+  const { action, mood: paramMood, prompt: paramPrompt } = useLocalSearchParams<{
+    action?: string;
+    mood?: string;
+    prompt?: string;
+  }>();
+  const { recordActivityCompletion } = useRecommendations();
   const [showEditor, setShowEditor] = useState(false);
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
   const [selectedDetailEntry, setSelectedDetailEntry] = useState<JournalEntry | null>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [filter, setFilter] = useState<'all' | 'saved'>('all');
+  const handledActionRef = useRef<string | null>(null);
   
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const key = `${action || ''}:${paramMood || ''}:${paramPrompt || ''}`;
+    if (action === 'new' && handledActionRef.current !== key) {
+      handledActionRef.current = key;
+      setEditingEntry(null);
+      setShowEditor(true);
+      try {
+        router.setParams({ action: undefined } as any);
+      } catch {
+        // Ignore if router param reset isn't supported
+      }
+    } else if (action !== 'new') {
+      handledActionRef.current = null;
+    }
+  }, [action, paramMood, paramPrompt]);
 
   // Load journals from local repository on mount
   useEffect(() => {
@@ -57,6 +82,14 @@ export default function JournalScreen() {
 
       setShowEditor(false);
       setEditingEntry(null);
+      const moodLower = saved.mood.toLowerCase();
+      const contentId =
+        moodLower === 'grateful'
+          ? 'core:journal-gratitude-pause'
+          : moodLower === 'sad' || moodLower === 'anxious' || moodLower === 'frustrated'
+          ? 'core:journal-gentle-release'
+          : 'core:journal-clarity-checkin';
+      recordActivityCompletion(contentId, 'journaling', saved.title).catch(() => {});
       Toast.show({ type: 'success', text1: 'Journal saved successfully' });
     } catch (error) {
       console.error("Error saving entry:", error);
@@ -234,6 +267,8 @@ export default function JournalScreen() {
         onSave={handleSave}
         onClose={() => { setShowEditor(false); setEditingEntry(null); }}
         editEntry={editingEntry}
+        initialMood={paramMood ?? null}
+        reflectionPrompt={paramPrompt ?? null}
       />
 
       {/* Detail View Modal */}

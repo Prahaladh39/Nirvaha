@@ -48,6 +48,7 @@ import Svg, {
 } from "react-native-svg";
 import { SoundTrack } from "../../constants/soundHealingData";
 import { theme } from "../../constants/theme";
+import { useRecommendations } from "../../contexts/RecommendationContext";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const ARTWORK_SIZE = SCREEN_WIDTH * 0.82
@@ -498,11 +499,13 @@ export default function SoundPlayer({
   playlist = [],
   onTrackChange,
 }: SoundPlayerProps) {
+  const { recordActivityCompletion } = useRecommendations();
   const player = useAudioPlayer(track?.source ?? require("../../assets/audio/natureseye-blue-sky-binaural-meditation-191542.mp3"), { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const [progressWidth, setProgressWidth] = useState(0);
   const [isPlayState, setIsPlayState] = useState(false);
   const loadedTrackIdRef = useRef<string | null>(null);
+  const completedTrackIdsRef = useRef<Set<string>>(new Set());
   const [isAutoPlayPending, setIsAutoPlayPending] = useState(false);
 
   useEffect(() => {
@@ -556,6 +559,11 @@ export default function SoundPlayer({
 
   useEffect(() => {
     if (status.didJustFinish) {
+      if (track && !completedTrackIdsRef.current.has(track.id)) {
+        completedTrackIdsRef.current.add(track.id);
+        const recCategory = track.category === "healing-vibes" ? "meditation" : "sound";
+        recordActivityCompletion(`sound:${track.id}`, recCategory, track.title).catch(() => {});
+      }
       player.seekTo(0)
         .then(() => {
           player.play();
@@ -565,7 +573,18 @@ export default function SoundPlayer({
           console.warn("Unable to loop audio on finish", error);
         });
     }
-  }, [status.didJustFinish, player]);
+  }, [status.didJustFinish, player, track, recordActivityCompletion]);
+
+  useEffect(() => {
+    if (!track || completedTrackIdsRef.current.has(track.id)) return;
+    const durationSec = status.duration || 0;
+    const currentSec = status.currentTime || 0;
+    if (durationSec > 0 && currentSec >= Math.min(25, durationSec * 0.7)) {
+      completedTrackIdsRef.current.add(track.id);
+      const recCategory = track.category === "healing-vibes" ? "meditation" : "sound";
+      recordActivityCompletion(`sound:${track.id}`, recCategory, track.title).catch(() => {});
+    }
+  }, [track, status.currentTime, status.duration, recordActivityCompletion]);
 
   useEffect(() => {
     setIsPlayState(status.playing);

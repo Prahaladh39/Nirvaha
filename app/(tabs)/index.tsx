@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native';
 import ScreenContainer from '../../components/ui/ScreenContainer';
 import GreetingHeader from '../../components/home/GreetingHeader';
 import EmotionChips from '../../components/home/EmotionChips';
+import PersonalizedRecommendationsSection from '../../components/home/PersonalizedRecommendationsSection';
 import HeroCarousel from '../../components/home/HeroCarousel';
 import BookingsBanner from '../../components/home/BookingsBanner';
 import EventsRail from '../../components/home/EventsRail';
@@ -24,6 +25,7 @@ export default function Home() {
     >
       <GreetingHeader />
       <EmotionChips />
+      <PersonalizedRecommendationsSection />
       <HeroCarousel />
       <BookingsBanner />
       <EventsRail />

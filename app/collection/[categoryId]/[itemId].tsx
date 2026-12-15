@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, SafeAreaView, Dimensions, ActivityIndicator, GestureResponderEvent } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,11 +20,13 @@ import { ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, Repeat } from '
 import { theme } from '../../../constants/theme';
 import { collectionCategories, collectionItems } from '../../../constants/collectionData';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRecommendations } from '../../../contexts/RecommendationContext';
 
 const { width } = Dimensions.get('window');
 
 export default function AudioPlayer() {
   const insets = useSafeAreaInsets();
+  const { recordActivityCompletion } = useRecommendations();
   const { categoryId, itemId } = useLocalSearchParams<{ categoryId: string, itemId: string }>();
   const category = collectionCategories.find(c => c.id === categoryId);
   const items = collectionItems[categoryId as string] || [];
@@ -33,6 +35,7 @@ export default function AudioPlayer() {
 
   const player = useAudioPlayer(item?.audioFile ?? null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
+  const completedItemIdsRef = useRef<Set<string>>(new Set());
   
   const videoPlayer = useVideoPlayer(item?.videoFile ?? null, vp => {
     vp.loop = true;
@@ -91,6 +94,27 @@ export default function AudioPlayer() {
       }
     };
   }, [item]); // Re-run if item changes (for next/prev)
+
+  useEffect(() => {
+    if (!item || !categoryId) return;
+    const contentId = `collection:${categoryId}:${item.id}`;
+    if (completedItemIdsRef.current.has(contentId)) return;
+
+    const reachedEnd =
+      status.didJustFinish ||
+      (status.duration > 0 && status.currentTime >= Math.min(status.duration * 0.75, Math.max(20, status.duration - 5)));
+
+    if (reachedEnd) {
+      completedItemIdsRef.current.add(contentId);
+      const recCategory =
+        categoryId === 'yogasutras' || categoryId === 'lifestyle'
+          ? 'yoga'
+          : categoryId === 'reset'
+          ? 'meditation'
+          : 'wisdom';
+      recordActivityCompletion(contentId, recCategory, item.title).catch(() => {});
+    }
+  }, [item, categoryId, status.didJustFinish, status.currentTime, status.duration, recordActivityCompletion]);
 
   const handlePlayPause = () => {
     if (status.playing) {

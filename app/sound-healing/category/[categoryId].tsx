@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -13,7 +13,7 @@ import { categoryTracks, SoundTrack, soundHealingCategories } from '../../../con
 import { theme } from '../../../constants/theme';
 
 export default function SoundCategoryScreen() {
-  const { categoryId } = useLocalSearchParams<{ categoryId?: string }>();
+  const { categoryId, trackId } = useLocalSearchParams<{ categoryId?: string; trackId?: string }>();
   const [activeTrack, setActiveTrack] = useState<SoundTrack | null>(null);
   const insets = useSafeAreaInsets();
 
@@ -21,7 +21,19 @@ export default function SoundCategoryScreen() {
     () => soundHealingCategories.find((item) => item.id === categoryId),
     [categoryId]
   );
-  const tracks = categoryTracks[categoryId || ''] || [];
+  const tracks = useMemo(
+    () => categoryTracks[categoryId || ''] || [],
+    [categoryId]
+  );
+
+  useEffect(() => {
+    if (trackId && tracks.length > 0) {
+      const matched = tracks.find((t) => t.id === trackId);
+      if (matched) {
+        setActiveTrack(matched);
+      }
+    }
+  }, [trackId, tracks]);
 
   const navBottomOffset = Math.max(LAYOUT_TOKENS.BOTTOM_NAV_MARGIN, insets.bottom + 4);
   const bottomPadding = navBottomOffset + LAYOUT_TOKENS.BOTTOM_NAV_HEIGHT + LAYOUT_TOKENS.GAP_PADDING + 40;

@@ -33,10 +33,12 @@ interface JournalEditorProps {
   onSave: (entry: JournalEntry) => Promise<void>;
   onClose: () => void;
   editEntry?: JournalEntry | null;
+  initialMood?: string | null;
+  reflectionPrompt?: string | null;
 }
 
 
-export default function JournalEditor({ visible, onSave, onClose, editEntry }: JournalEditorProps) {
+export default function JournalEditor({ visible, onSave, onClose, editEntry, initialMood, reflectionPrompt }: JournalEditorProps) {
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
@@ -47,10 +49,10 @@ export default function JournalEditor({ visible, onSave, onClose, editEntry }: J
     if (visible) {
       setTitle(editEntry?.title || '');
       setText(editEntry?.text || '');
-      setSelectedMood(editEntry?.mood || null);
+      setSelectedMood(editEntry?.mood || initialMood || null);
       setSaving(false);
     }
-  }, [visible, editEntry]);
+  }, [visible, editEntry, initialMood]);
 
   const selectedMoodData = moodOptions.find((m) => m.label === selectedMood);
   const isEditing = !!editEntry;
@@ -206,7 +208,7 @@ export default function JournalEditor({ visible, onSave, onClose, editEntry }: J
                 onChangeText={(val) => {
                   if (val.length <= maxLength) setText(val);
                 }}
-                placeholder="What's on your mind? Write freely — this is your safe space..."
+                placeholder={reflectionPrompt || "What's on your mind? Write freely — this is your safe space..."}
                 placeholderTextColor="rgba(255,255,255,0.3)"
                 multiline
                 autoFocus={!editEntry?.title}
