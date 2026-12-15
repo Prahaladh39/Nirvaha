@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // User profile document
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      // User mood check-ins
+      match /moodLogs/{logId} {
+        allow read, create, delete: if isOwner(userId);
+      }
+
+      // User journals
+      match /journals/{journalId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Space notifications (replies can be created by signed-in users)
+      match /notifications/{notificationId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isSignedIn();
+      }
+
+      // PRD-01: User-specific recommendation preference summary state
+      match /recommendationState/{docId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+
+      // PRD-01: User-specific recommendation interaction history
+      match /recommendationHistory/{historyId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.userId == userId
+          && request.resource.data.contentId is string
+          && request.resource.data.contentId.size() > 0
+          && request.resource.data.category in [
+            'breathing',
+            'meditation',
+            'sound',
+            'yoga',
+            'journaling',
+            'wisdom',
+            'event'
+          ]
+          && request.resource.data.status in [
+            'shown',
+            'started',
+            'completed',
+            'saved',
+            'dismissed',
+            'not_relevant'
+          ]
+          && request.resource.data.timestamp is string;
+      }
+    }
+
+    // Published / featured events (read-only from mobile client; bookings go via backend API)
+    match /events/{eventId} {
+      allow read: if resource.data.publicationStatus in ['published', 'featured'];
+      allow write: if false;
+    }
+
+    // Community Space posts & comments
+    match /spacePosts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn();
+      }
+    }
+  }
+}

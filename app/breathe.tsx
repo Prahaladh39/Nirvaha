@@ -13,6 +13,7 @@ import Animated, {
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { theme } from '../constants/theme';
+import { useRecommendations } from '../contexts/RecommendationContext';
 
 const { width } = Dimensions.get('window');
 
@@ -29,11 +30,13 @@ const phaseConfig: Record<Phase, { label: string; next: Phase }> = {
 };
 
 export default function BreatheScreen() {
+  const { recordActivityCompletion } = useRecommendations();
   const [phase, setPhase] = useState<Phase>("inhale");
   const [elapsed, setElapsed] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [phaseTime, setPhaseTime] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const completionLoggedRef = useRef(false);
 
   const scale = useSharedValue(1);
 
@@ -80,6 +83,7 @@ export default function BreatheScreen() {
   }, [phase]);
 
   const reset = () => {
+    completionLoggedRef.current = false;
     setElapsed(0);
     setPhaseTime(0);
     setPhase("inhale");
@@ -96,6 +100,17 @@ export default function BreatheScreen() {
   }));
 
   const isComplete = elapsed >= TOTAL_SECONDS;
+
+  useEffect(() => {
+    if (isComplete && !completionLoggedRef.current) {
+      completionLoggedRef.current = true;
+      recordActivityCompletion(
+        'core:breathe-box-2min',
+        'breathing',
+        '2-Min Box Breathing'
+      ).catch(() => {});
+    }
+  }, [isComplete, recordActivityCompletion]);
 
   return (
     <ScreenContainer
