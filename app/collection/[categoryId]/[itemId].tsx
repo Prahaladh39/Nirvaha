@@ -21,12 +21,14 @@ import { theme } from '../../../constants/theme';
 import { collectionCategories, collectionItems } from '../../../constants/collectionData';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRecommendations } from '../../../contexts/RecommendationContext';
+import { useEngagement } from '../../../contexts/EngagementContext';
 
 const { width } = Dimensions.get('window');
 
 export default function AudioPlayer() {
   const insets = useSafeAreaInsets();
   const { recordActivityCompletion } = useRecommendations();
+  const { getSavedPosition, reportProgress } = useEngagement();
   const { categoryId, itemId } = useLocalSearchParams<{ categoryId: string, itemId: string }>();
   const category = collectionCategories.find(c => c.id === categoryId);
   const items = collectionItems[categoryId as string] || [];
@@ -36,6 +38,8 @@ export default function AudioPlayer() {
   const player = useAudioPlayer(item?.audioFile ?? null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const completedItemIdsRef = useRef<Set<string>>(new Set());
+  const restoredItemRef = useRef<string | null>(null);
+  const latestPosRef = useRef<{ pos: number; dur: number }>({ pos: 0, dur: 0 });
   
   const videoPlayer = useVideoPlayer(item?.videoFile ?? null, vp => {
     vp.loop = true;
@@ -80,12 +84,39 @@ export default function AudioPlayer() {
 
     player.play();
 
+    // Restore saved playback position if available
+    if (item && categoryId) {
+      const contentId = `collection:${categoryId}:${item.id}`;
+      if (restoredItemRef.current !== contentId) {
+        restoredItemRef.current = contentId;
+        const savedPos = getSavedPosition(contentId);
+        if (savedPos > 3) {
+          player.seekTo(savedPos).catch(() => {});
+        }
+      }
+    }
+
     // Auto-loop if duration <= 1 minute
     if (item && parseDuration(item.duration) <= 60) {
       player.loop = true;
     }
 
     return () => {
+      // Save final position on exit/switch
+      if (item && categoryId && latestPosRef.current.pos > 0) {
+        const contentId = `collection:${categoryId}:${item.id}`;
+        const engType = item.videoFile ? 'video' : categoryId === 'reset' ? 'meditation' : 'audio';
+        reportProgress({
+          contentId,
+          contentType: engType,
+          title: item.title,
+          category: categoryId,
+          routePathname: `/collection/${categoryId}/${item.id}`,
+          positionSeconds: latestPosRef.current.pos,
+          durationSeconds: latestPosRef.current.dur || parseDuration(item.duration),
+          forceSync: true,
+        }).catch(() => {});
+      }
       // expo-audio player might be released already
       try {
         player.pause();
@@ -98,11 +129,29 @@ export default function AudioPlayer() {
   useEffect(() => {
     if (!item || !categoryId) return;
     const contentId = `collection:${categoryId}:${item.id}`;
+    const engType = item.videoFile ? 'video' : categoryId === 'reset' ? 'meditation' : 'audio';
+    const dur = status.duration || parseDuration(item.duration);
+    const pos = status.currentTime || 0;
+    latestPosRef.current = { pos, dur };
+
+    if (pos >= 3) {
+      reportProgress({
+        contentId,
+        contentType: engType,
+        title: item.title,
+        category: categoryId,
+        routePathname: `/collection/${categoryId}/${item.id}`,
+        positionSeconds: pos,
+        durationSeconds: dur,
+        didJustFinish: status.didJustFinish,
+      }).catch(() => {});
+    }
+
     if (completedItemIdsRef.current.has(contentId)) return;
 
     const reachedEnd =
       status.didJustFinish ||
-      (status.duration > 0 && status.currentTime >= Math.min(status.duration * 0.75, Math.max(20, status.duration - 5)));
+      (dur > 0 && pos >= Math.min(dur * 0.75, Math.max(20, dur - 5)));
 
     if (reachedEnd) {
       completedItemIdsRef.current.add(contentId);
@@ -114,7 +163,7 @@ export default function AudioPlayer() {
           : 'wisdom';
       recordActivityCompletion(contentId, recCategory, item.title).catch(() => {});
     }
-  }, [item, categoryId, status.didJustFinish, status.currentTime, status.duration, recordActivityCompletion]);
+  }, [item, categoryId, status.didJustFinish, status.currentTime, status.duration, recordActivityCompletion, reportProgress]);
 
   const handlePlayPause = () => {
     if (status.playing) {

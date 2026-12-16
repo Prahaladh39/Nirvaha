@@ -9,6 +9,7 @@ import { SplashScreen } from 'expo-router';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { RecommendationProvider } from '../contexts/RecommendationContext';
+import { EngagementProvider } from '../contexts/EngagementContext';
 import ConsentGate from '../components/auth/ConsentGate';
 import { initializePushNotifications } from '../services/pushNotifications';
 
@@ -92,9 +93,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProvider>
-          <RecommendationProvider>
-            <RootLayoutNav />
-          </RecommendationProvider>
+          <EngagementProvider>
+            <RecommendationProvider>
+              <RootLayoutNav />
+            </RecommendationProvider>
+          </EngagementProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

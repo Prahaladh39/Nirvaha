@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useAuth } from '../../../../contexts/AuthContext';
+import { useEngagement } from '../../../../contexts/EngagementContext';
 import { fetchResolvedPracticeSet } from '../../../../services/yogaService';
 import {
   advancePlayerIfElapsed,
@@ -66,6 +67,7 @@ export default function GuidedYogaPlayerScreen() {
   }>();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { reportProgress } = useEngagement();
 
   const [resolved, setResolved] = useState<ResolvedYogaPracticeSet | null>(null);
   const [loading, setLoading] = useState(true);
@@ -196,6 +198,17 @@ export default function GuidedYogaPlayerScreen() {
         completedStepIndices: playerState.completedStepIndices,
         completedPoses: completedIds,
         elapsedActiveSeconds: snap.totalActiveElapsedSeconds,
+      }).catch(() => {});
+      reportProgress({
+        contentId: `yoga:${resolved.set.id}`,
+        contentType: 'yoga',
+        title: resolved.set.name || 'Guided Yoga Practice',
+        category: 'yoga',
+        routePathname: `/yoga/sets/${resolved.set.id}`,
+        positionSeconds: snap.totalActiveElapsedSeconds,
+        durationSeconds: Math.max(snap.totalActiveElapsedSeconds, 1),
+        explicitComplete: true,
+        forceSync: true,
       }).catch(() => {});
       return;
     }

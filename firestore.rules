@@ -49,6 +49,28 @@ service cloud.firestore {
         allow read, create, update, delete: if isOwner(userId);
       }
 
+      // PRD-05: Content progress, earned badges, and challenge participation
+      // Progress checkpoints may be read by owner; badges, summary, and challenge progress are server-managed
+      match /contentProgress/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /engagementSummary/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /badges/{badgeId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /challengeProgress/{challengeId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
       // PRD-01: User-specific recommendation interaction history
       match /recommendationHistory/{historyId} {
         allow read, delete: if isOwner(userId);
@@ -139,6 +161,27 @@ service cloud.firestore {
 
     match /booking_locks/{lockId} {
       allow read, write: if false;
+    }
+
+    // PRD-05 & PRD-06: Badge definitions, Challenges, Coupons & Redemptions
+    match /badge_definitions/{badgeId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /challenges/{challengeId} {
+      allow read: if (isSignedIn() && resource.data.publicationStatus == 'published') || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if (isSignedIn() && resource.data.isActive == true) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /coupon_redemptions/{redemptionId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false;
     }
 
     // Community Space posts & comments (author-enforced edits; other users restricted to like toggles)

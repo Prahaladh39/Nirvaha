@@ -14,6 +14,7 @@ import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { theme } from '../constants/theme';
 import { useRecommendations } from '../contexts/RecommendationContext';
+import { useEngagement } from '../contexts/EngagementContext';
 
 const { width } = Dimensions.get('window');
 
@@ -31,6 +32,7 @@ const phaseConfig: Record<Phase, { label: string; next: Phase }> = {
 
 export default function BreatheScreen() {
   const { recordActivityCompletion } = useRecommendations();
+  const { reportProgress } = useEngagement();
   const [phase, setPhase] = useState<Phase>("inhale");
   const [elapsed, setElapsed] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -109,8 +111,19 @@ export default function BreatheScreen() {
         'breathing',
         '2-Min Box Breathing'
       ).catch(() => {});
+      reportProgress({
+        contentId: 'core:breathe-box-2min',
+        contentType: 'breathing',
+        title: '2-Min Box Breathing',
+        category: 'breathing',
+        routePathname: '/breathe',
+        positionSeconds: TOTAL_SECONDS,
+        durationSeconds: TOTAL_SECONDS,
+        explicitComplete: true,
+        forceSync: true,
+      }).catch(() => {});
     }
-  }, [isComplete, recordActivityCompletion]);
+  }, [isComplete, recordActivityCompletion, reportProgress]);
 
   return (
     <ScreenContainer
