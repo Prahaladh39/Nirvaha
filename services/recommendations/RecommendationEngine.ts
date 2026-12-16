@@ -463,8 +463,26 @@ export function generateRecommendations(
     return true;
   });
 
+  // When a specific mood is active, prioritize candidates aligned with that mood
+  const moodMatchedPool =
+    bucket !== 'neutral_unknown'
+      ? eligible.filter((exp) => {
+          if (exp.targetMoodBuckets.includes(bucket)) return true;
+          if (context.currentMood) {
+            const cw = context.currentMood.trim().toLowerCase();
+            return (
+              exp.moodTags.some((t) => t.toLowerCase().includes(cw) || cw.includes(t.toLowerCase())) ||
+              exp.title.toLowerCase().includes(cw)
+            );
+          }
+          return false;
+        })
+      : eligible;
+
+  const candidatePool = moodMatchedPool.length >= maxResults ? moodMatchedPool : eligible;
+
   // Score each eligible experience
-  const scored: ScoredRecommendation[] = eligible.map((exp) => {
+  const scored: ScoredRecommendation[] = candidatePool.map((exp) => {
     let score = 0;
 
     // 1. Primary Mood-to-Category matching
@@ -476,20 +494,29 @@ export function generateRecommendations(
       score += 18;
     }
 
-    // 3. Tag alignment with explicit current mood or recent mood history
-    const activeMoodWords = [
-      context.currentMood,
-      ...(context.recentMoods || []).slice(-3).map((m) => m.mood),
-    ]
-      .filter(Boolean)
-      .map((m) => String(m).toLowerCase());
+    // 3. Tag alignment: when explicit currentMood is selected, match strictly against it
+    // so switching between moods immediately surfaces distinct, mood-specific picks.
+    const activeMoodWords = context.currentMood?.trim()
+      ? [context.currentMood.trim().toLowerCase()]
+      : (context.recentMoods || [])
+          .slice(0, 2)
+          .map((m) => String(m.mood || '').trim().toLowerCase())
+          .filter(Boolean);
 
     if (activeMoodWords.length > 0) {
       const matchedTag = exp.moodTags.some((tag) =>
-        activeMoodWords.some((mw) => mw.includes(tag) || tag.includes(mw))
+        activeMoodWords.some((mw) => mw.includes(tag.toLowerCase()) || tag.toLowerCase().includes(mw))
+      );
+      const matchedTitleOrDesc = activeMoodWords.some(
+        (mw) =>
+          exp.title.toLowerCase().includes(mw) ||
+          exp.description.toLowerCase().includes(mw)
       );
       if (matchedTag) {
-        score += 10;
+        score += context.currentMood?.trim() ? 26 : 12;
+      }
+      if (matchedTitleOrDesc) {
+        score += 14;
       }
     }
 

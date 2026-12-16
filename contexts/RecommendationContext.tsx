@@ -98,11 +98,13 @@ export function RecommendationProvider({ children }: { children: React.ReactNode
   const activeUidRef = useRef<string | null>(uid);
   const shownLoggedRef = useRef<Set<string>>(new Set());
   const userStateRef = useRef<RecommendationUserState>(userState);
+  const activeMoodUpdatedAtRef = useRef<number>(0);
 
   // Reset all user-scoped & session-scoped state immediately when account changes
   useEffect(() => {
     activeUidRef.current = uid;
     shownLoggedRef.current = new Set();
+    activeMoodUpdatedAtRef.current = 0;
     const emptyState = createEmptyRecommendationUserState();
     userStateRef.current = emptyState;
     setUserState(emptyState);
@@ -193,6 +195,13 @@ export function RecommendationProvider({ children }: { children: React.ReactNode
           }
         });
         setRecentMoods(logs);
+        if (logs.length > 0) {
+          const latestTs = new Date(logs[0].timestamp).getTime();
+          if (!Number.isNaN(latestTs) && latestTs > activeMoodUpdatedAtRef.current) {
+            activeMoodUpdatedAtRef.current = latestTs;
+            setActiveMood(logs[0].mood);
+          }
+        }
       },
       (error) => {
         console.warn('[RecommendationContext] Mood snapshot listener warning:', error);
@@ -254,7 +263,9 @@ export function RecommendationProvider({ children }: { children: React.ReactNode
   const logMoodSelection = useCallback((mood: string) => {
     const trimmed = mood.trim();
     if (!trimmed) return;
-    const nowIso = new Date().toISOString();
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    activeMoodUpdatedAtRef.current = now;
     setActiveMood(trimmed);
     setRecentMoods((prev) => [{ mood: trimmed, timestamp: nowIso }, ...prev].slice(0, 30));
   }, []);

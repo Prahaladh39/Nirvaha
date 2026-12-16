@@ -27,8 +27,8 @@ const emotions: EmotionDef[] = [
 
 export default function EmotionChips() {
   const { user } = useAuth();
-  const { logMoodSelection } = useRecommendations();
-  const [selected, setSelected] = useState<string | null>(null);
+  const { activeMood, logMoodSelection } = useRecommendations();
+  const [selected, setSelected] = useState<string | null>(activeMood);
   const [expanded, setExpanded] = useState(false);
   const lastSubmittedRef = useRef<{ label: string; at: number } | null>(null);
   const loggingRef = useRef(false);
@@ -37,20 +37,26 @@ export default function EmotionChips() {
     setSelected(null);
     lastSubmittedRef.current = null;
   }, [user?.uid]);
-  
+
+  useEffect(() => {
+    if (activeMood) {
+      setSelected(activeMood);
+    }
+  }, [activeMood]);
+
   const handleSelect = async (label: string) => {
     const now = Date.now();
-    // Prevent accidental rapid duplicate writes on double-taps of the same mood within 3 seconds
-    if (
-      loggingRef.current ||
-      (lastSubmittedRef.current?.label === label && now - lastSubmittedRef.current.at < 3000)
-    ) {
-      setSelected(label);
+    const isSameMoodRapidTap =
+      lastSubmittedRef.current?.label === label && now - lastSubmittedRef.current.at < 3000;
+
+    // Always switch UI and recommendation engine immediately when user selects a mood
+    setSelected(label);
+    logMoodSelection(label);
+
+    if (loggingRef.current || isSameMoodRapidTap) {
       return;
     }
 
-    setSelected(label);
-    logMoodSelection(label);
     if (user) {
       loggingRef.current = true;
       lastSubmittedRef.current = { label, at: now };
@@ -67,6 +73,7 @@ export default function EmotionChips() {
         loggingRef.current = false;
       }
     } else {
+      lastSubmittedRef.current = { label, at: now };
       Toast.show({ type: 'info', text1: 'Mood selected', text2: 'Recommendations updated.' });
     }
   };
