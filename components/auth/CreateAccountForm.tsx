@@ -6,6 +6,7 @@ import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
 import { theme } from '../../constants/theme';
+import { consentService } from '../../services/consent/consentService';
 
 import { TERMS_AND_CONDITIONS, PRIVACY_POLICY, DPDP_ACT_COMPLIANCE, GLOBAL_PRIVACY_PRINCIPLES } from '../../constants/consentData';
 import ConsentModal from './ConsentModal';
@@ -81,6 +82,7 @@ export default function CreateAccountForm() {
         email: email.trim(),
         createdAt: new Date().toISOString(),
       });
+      await consentService.saveConsent(user.uid);
 
 
 

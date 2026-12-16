@@ -6,11 +6,20 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { auth } from '../../config/firebase';
 import { ConversationSession, ConversationMessage, ConversationListItem } from './types';
 
-const CONV_PREFIX = 'NIRVAHA_CONV_';
-const CONV_INDEX_KEY = 'NIRVAHA_CONV_INDEX';
 const MAX_CONVERSATIONS_PER_MENTOR = 50;
+
+function getConvPrefix(): string {
+  const uid = auth?.currentUser?.uid || 'guest';
+  return `NIRVAHA_CONV_${uid}_`;
+}
+
+function getConvIndexKey(): string {
+  const uid = auth?.currentUser?.uid || 'guest';
+  return `NIRVAHA_CONV_INDEX_${uid}`;
+}
 
 interface ConversationIndex {
   sessions: ConversationListItem[];
@@ -40,7 +49,7 @@ export async function saveConversation(session: ConversationSession): Promise<vo
     session.lastActiveAt = Date.now();
 
     // Save the full conversation
-    const key = `${CONV_PREFIX}${session.id}`;
+    const key = `${getConvPrefix()}${session.id}`;
     await AsyncStorage.setItem(key, JSON.stringify(session));
 
     // Update the index
@@ -55,7 +64,7 @@ export async function saveConversation(session: ConversationSession): Promise<vo
  */
 export async function loadConversation(conversationId: string): Promise<ConversationSession | null> {
   try {
-    const key = `${CONV_PREFIX}${conversationId}`;
+    const key = `${getConvPrefix()}${conversationId}`;
     const stored = await AsyncStorage.getItem(key);
     if (stored) {
       return JSON.parse(stored) as ConversationSession;
@@ -106,7 +115,7 @@ export async function listConversations(mentorId: string): Promise<ConversationL
  */
 export async function deleteConversation(conversationId: string): Promise<void> {
   try {
-    const key = `${CONV_PREFIX}${conversationId}`;
+    const key = `${getConvPrefix()}${conversationId}`;
     await AsyncStorage.removeItem(key);
 
     // Update index
@@ -146,7 +155,7 @@ export function getRecentHistory(
 
 async function loadConversationIndex(): Promise<ConversationIndex> {
   try {
-    const stored = await AsyncStorage.getItem(CONV_INDEX_KEY);
+    const stored = await AsyncStorage.getItem(getConvIndexKey());
     if (stored) {
       return JSON.parse(stored) as ConversationIndex;
     }
@@ -158,7 +167,7 @@ async function loadConversationIndex(): Promise<ConversationIndex> {
 
 async function saveConversationIndex(index: ConversationIndex): Promise<void> {
   try {
-    await AsyncStorage.setItem(CONV_INDEX_KEY, JSON.stringify(index));
+    await AsyncStorage.setItem(getConvIndexKey(), JSON.stringify(index));
   } catch (error) {
     console.error('[ConversationHistory] Error saving index:', error);
   }
@@ -197,7 +206,7 @@ async function updateConversationIndex(session: ConversationSession): Promise<vo
   if (mentorSessions.length > MAX_CONVERSATIONS_PER_MENTOR) {
     const toRemove = mentorSessions.slice(MAX_CONVERSATIONS_PER_MENTOR);
     for (const old of toRemove) {
-      const key = `${CONV_PREFIX}${old.id}`;
+      const key = `${getConvPrefix()}${old.id}`;
       await AsyncStorage.removeItem(key);
       index.sessions = index.sessions.filter(s => s.id !== old.id);
     }

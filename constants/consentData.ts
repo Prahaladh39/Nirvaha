@@ -1,4 +1,4 @@
-export const CURRENT_CONSENT_VERSION = '1.1.0';
+export const CURRENT_CONSENT_VERSION = '1.2.0';
 
 export interface ConsentSection {
   title: string;
@@ -95,11 +95,13 @@ export const PRIVACY_POLICY: ConsentSection[] = [
     content: [
       'To provide our personalized wellness companion services, we collect the following data categories:',
       '• Account Information: Name, email address, and authentication credentials.',
+      '• Wellbeing & Activity Logs: Mood check-ins, reflection journals (stored locally on device by account), guided yoga practice sessions, and recommendation interactions.',
       '• Interactive Responses: Quiz selections, personality assessments, and historical score milestones.',
+      '• Event Bookings: Reservation details submitted voluntarily when booking community gatherings or workshops.',
       '• AI Conversation Data: Chat message logs with your AI companions.',
-      '• Device Information: Device model, operating system, unique identifiers, and app settings.',
+      '• Device Information: Device model, operating system, unique identifiers (such as push notification tokens when enabled), and app settings.',
       '• Usage Logs: App performance metrics, analytics event data, and crash logs.',
-      '• User Media: Images or documents uploaded voluntarily by you for profile customisation or contextual logging.',
+      '• User Media: Profile avatars and Wisdom Selfie images submitted voluntarily by you.',
     ],
   },
   {
@@ -131,8 +133,8 @@ export const PRIVACY_POLICY: ConsentSection[] = [
   {
     title: '5. Data Retention',
     content: [
-      'We retain your personal data only as long as is necessary to support your active account or to fulfill the purposes outlined in this policy.',
-      'You can request the deletion of your account and associated personal data at any time. Upon receiving a valid deletion request, your files will be purged securely within statutory timelines.',
+      'We retain your personal data only as long as your account remains active or as necessary to fulfill the purposes outlined in this policy.',
+      'Upon a verified account deletion request through Settings → Deletion Policy (or by contacting nirvaha6@gmail.com), active account records, mood logs, yoga sessions, recommendation history, and event bookings are erased or anonymized promptly and within 30 days (subject to any mandatory legal retention obligations).',
     ],
   },
   {
@@ -182,13 +184,14 @@ export const DPDP_ACT_COMPLIANCE: ConsentSection = {
   title: 'Digital Personal Data Protection Act (DPDP), 2023 Compliance',
   content: [
     'In accordance with India\'s Digital Personal Data Protection Act, 2023, and the Digital Personal Data Protection Rules, 2025:',
-    '• Consent-Based Processing: We only collect and process your personal data based on your explicit, specific, and clear consent.',
-    '• Purpose Limitation: Your personal data is processed solely for the preventive self-care features you authorize.',
+    '• Consent-Based Processing: We only collect and process your personal data based on your explicit, specific, and clear affirmative consent.',
+    '• Purpose Limitation: Your personal data is processed solely for the preventive self-care, guided yoga, journaling, and event features you authorize.',
     '• Data Minimization: We collect only the minimum required information necessary to run Nirvaha.',
-    '• Storage Limitation: We only retain your personal data for as long as your account remains active or as required by law.',
-    '• Security Safeguards: We implement appropriate security standards to prevent data breaches or unauthorized access.',
-    '• Grievance Redressal: You can report any data protection concerns, grievances, or seek clarification from our Data Protection Officer by contacting us through the app.',
-    '• User Rights: You have the right to access a summary of your data, correct inaccuracies, withdraw your consent at any time, and request complete erasure of your account.',
+    '• Storage Limitation: We retain personal data only while your account is active and erase data promptly upon consent withdrawal or deletion request.',
+    '• Children\'s Data Protection: Services are intended strictly for users aged 18+ unless verifiable parental consent is obtained in accordance with Section 9 of the DPDP Act.',
+    '• Security Safeguards: We implement reasonable security safeguards including role-based access control, TLS transport encryption, and per-user data isolation.',
+    '• Grievance Redressal & DPO Contact: You may contact our Grievance Officer at nirvaha6@gmail.com regarding any privacy query, consent withdrawal, or erasure request. We aim to acknowledge requests promptly and resolve grievances within statutory DPDP timeframes (up to 90 days).',
+    '• User Rights: You have the right to access a summary of your data, request correction, withdraw consent at any time, and erase your account.',
   ],
 };
 

@@ -6,6 +6,7 @@ import PersonalizedRecommendationsSection from '../../components/home/Personaliz
 import HeroCarousel from '../../components/home/HeroCarousel';
 import BookingsBanner from '../../components/home/BookingsBanner';
 import EventsRail from '../../components/home/EventsRail';
+import YogaHomeSection from '../../components/home/YogaHomeSection';
 import CollectionRail from '../../components/home/CollectionRail';
 import SoundRail from '../../components/home/SoundRail';
 import CompactTilesGrid from '../../components/home/CompactTile';
@@ -29,6 +30,7 @@ export default function Home() {
       <HeroCarousel />
       <BookingsBanner />
       <EventsRail />
+      <YogaHomeSection />
       <CollectionRail />
       <SoundRail />
       <CompactTilesGrid />

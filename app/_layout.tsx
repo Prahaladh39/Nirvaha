@@ -9,6 +9,7 @@ import { SplashScreen } from 'expo-router';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { RecommendationProvider } from '../contexts/RecommendationContext';
+import { EngagementProvider } from '../contexts/EngagementContext';
 import ConsentGate from '../components/auth/ConsentGate';
 import { initializePushNotifications } from '../services/pushNotifications';
 
@@ -57,6 +58,7 @@ function RootLayoutNav() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="pages" options={{ headerShown: false }} />
           <Stack.Screen name="events" options={{ headerShown: false }} />
+          <Stack.Screen name="yoga" options={{ headerShown: false }} />
           <Stack.Screen name="sound-healing" options={{ headerShown: false }} />
           <Stack.Screen name="space" options={{ headerShown: false }} />
           <Stack.Screen name="wisdom-selfie" options={{ headerShown: false }} />
@@ -91,9 +93,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProvider>
-          <RecommendationProvider>
-            <RootLayoutNav />
-          </RecommendationProvider>
+          <EngagementProvider>
+            <RecommendationProvider>
+              <RootLayoutNav />
+            </RecommendationProvider>
+          </EngagementProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

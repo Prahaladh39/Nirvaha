@@ -17,7 +17,14 @@ android/
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
 *.orig.*
+.env
+.env.*
+!.env.example
+credentials.json
+scratch/
+*.py
 .DS_Store
 Thumbs.db

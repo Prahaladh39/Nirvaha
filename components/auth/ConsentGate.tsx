@@ -44,7 +44,7 @@ export default function ConsentGate({ children }: { children: React.ReactNode })
         return;
       }
       
-      const accepted = await consentService.hasAcceptedCurrentConsent();
+      const accepted = await consentService.hasAcceptedCurrentConsent(user.uid);
       setHasAccepted(accepted);
       setLoading(false);
     }
@@ -64,7 +64,7 @@ export default function ConsentGate({ children }: { children: React.ReactNode })
 
     setSubmitting(true);
     try {
-      await consentService.saveConsent();
+      await consentService.saveConsent(user?.uid);
       
       let onboardingCompleted = false;
       if (user) {

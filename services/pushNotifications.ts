@@ -89,11 +89,15 @@ export function initializePushNotifications(router: any) {
 
       // 2. Subscribe to the 'all_users' FCM topic
       await messaging().subscribeToTopic('all_users');
-      console.log('Subscribed to "all_users" FCM topic!');
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.log('Subscribed to "all_users" FCM topic!');
+      }
 
-      // 3. Log Device FCM Token for targeted testing
+      // 3. Acquire Device FCM Token without printing credentials in production logs
       const token = await messaging().getToken();
-      console.log('FCM Registration Token:', token);
+      if (typeof __DEV__ !== 'undefined' && __DEV__ && token) {
+        console.log('FCM Registration active (dev token acquired)');
+      }
     } catch (error) {
       console.error('Error during FCM setup:', error);
     }

@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, FlatList, Pressable, TextInput, ActivityIndicator, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, Search, Bell, Heart, Plus } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, arrayUnion, arrayRemove, limit } from 'firebase/firestore';
 import { db, auth } from '../../config/firebase';
 import { theme } from '../../constants/theme';
 import Toast from 'react-native-toast-message';
@@ -54,13 +54,17 @@ export default function SpaceScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
+  const likingIdsRef = useRef<Set<string>>(new Set());
 
   const currentUser = auth.currentUser;
 
   useEffect(() => {
     if (!currentUser) return;
-    const notifRef = collection(db, 'users', currentUser.uid, 'notifications');
-    const unsub = onSnapshot(notifRef, (snap) => {
+    const notifQuery = query(
+      collection(db, 'users', currentUser.uid, 'notifications'),
+      limit(30)
+    );
+    const unsub = onSnapshot(notifQuery, (snap) => {
       setUnreadCount(snap.docs.length);
     });
     return unsub;
@@ -69,7 +73,8 @@ export default function SpaceScreen() {
   useEffect(() => {
     const q = query(
       collection(db, 'spacePosts'),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
+      limit(50)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -92,6 +97,8 @@ export default function SpaceScreen() {
       Toast.show({ type: 'info', text1: 'Authentication Required', text2: 'Please log in to like a post.' });
       return;
     }
+    if (likingIdsRef.current.has(post.id)) return;
+    likingIdsRef.current.add(post.id);
 
     const postRef = doc(db, 'spacePosts', post.id);
     const hasLiked = post.likedBy?.includes(currentUser.uid);
@@ -110,6 +117,8 @@ export default function SpaceScreen() {
       }
     } catch (error) {
       console.error("Error toggling like:", error);
+    } finally {
+      likingIdsRef.current.delete(post.id);
     }
   };
 

@@ -49,6 +49,7 @@ import Svg, {
 import { SoundTrack } from "../../constants/soundHealingData";
 import { theme } from "../../constants/theme";
 import { useRecommendations } from "../../contexts/RecommendationContext";
+import { useEngagement } from "../../contexts/EngagementContext";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const ARTWORK_SIZE = SCREEN_WIDTH * 0.82
@@ -500,12 +501,14 @@ export default function SoundPlayer({
   onTrackChange,
 }: SoundPlayerProps) {
   const { recordActivityCompletion } = useRecommendations();
+  const { getSavedPosition, reportProgress } = useEngagement();
   const player = useAudioPlayer(track?.source ?? require("../../assets/audio/natureseye-blue-sky-binaural-meditation-191542.mp3"), { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const [progressWidth, setProgressWidth] = useState(0);
   const [isPlayState, setIsPlayState] = useState(false);
   const loadedTrackIdRef = useRef<string | null>(null);
   const completedTrackIdsRef = useRef<Set<string>>(new Set());
+  const latestTrackPosRef = useRef<{ id: string; title: string; category: string; pos: number; dur: number } | null>(null);
   const [isAutoPlayPending, setIsAutoPlayPending] = useState(false);
 
   useEffect(() => {
@@ -531,7 +534,8 @@ export default function SoundPlayer({
           console.warn("Unable to replace audio source", error);
         }
         player.loop = true; // Enable native loop
-        player.seekTo(0).catch(() => undefined);
+        const savedPos = getSavedPosition(`sound:${track.id}`);
+        player.seekTo(savedPos > 3 ? savedPos : 0).catch(() => undefined);
 
         setIsAutoPlayPending(true);
         loadedTrackIdRef.current = track.id;
@@ -576,15 +580,58 @@ export default function SoundPlayer({
   }, [status.didJustFinish, player, track, recordActivityCompletion]);
 
   useEffect(() => {
-    if (!track || completedTrackIdsRef.current.has(track.id)) return;
+    if (!track) return;
     const durationSec = status.duration || 0;
     const currentSec = status.currentTime || 0;
-    if (durationSec > 0 && currentSec >= Math.min(25, durationSec * 0.7)) {
+    const engType = track.category === "healing-vibes" ? "meditation" : "audio";
+    const cat = track.category || "sound-healing";
+
+    latestTrackPosRef.current = {
+      id: track.id,
+      title: track.title,
+      category: cat,
+      pos: currentSec,
+      dur: durationSec,
+    };
+
+    if (currentSec >= 3) {
+      reportProgress({
+        contentId: `sound:${track.id}`,
+        contentType: engType,
+        title: track.title,
+        category: cat,
+        routePathname: "/(tabs)/sound-healing",
+        positionSeconds: currentSec,
+        durationSeconds: durationSec,
+        didJustFinish: status.didJustFinish,
+      }).catch(() => {});
+    }
+
+    if (completedTrackIdsRef.current.has(track.id)) return;
+    if (durationSec > 0 && currentSec >= Math.min(durationSec * 0.75, Math.max(20, durationSec - 5))) {
       completedTrackIdsRef.current.add(track.id);
       const recCategory = track.category === "healing-vibes" ? "meditation" : "sound";
       recordActivityCompletion(`sound:${track.id}`, recCategory, track.title).catch(() => {});
     }
-  }, [track, status.currentTime, status.duration, recordActivityCompletion]);
+  }, [track, status.currentTime, status.duration, status.didJustFinish, recordActivityCompletion, reportProgress]);
+
+  useEffect(() => {
+    if (!track && latestTrackPosRef.current && latestTrackPosRef.current.pos > 0) {
+      const snap = latestTrackPosRef.current;
+      const engType = snap.category === "healing-vibes" ? "meditation" : "audio";
+      reportProgress({
+        contentId: `sound:${snap.id}`,
+        contentType: engType,
+        title: snap.title,
+        category: snap.category,
+        routePathname: "/(tabs)/sound-healing",
+        positionSeconds: snap.pos,
+        durationSeconds: snap.dur,
+        forceSync: true,
+      }).catch(() => {});
+      latestTrackPosRef.current = null;
+    }
+  }, [track, reportProgress]);
 
   useEffect(() => {
     setIsPlayState(status.playing);

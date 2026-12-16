@@ -593,6 +593,70 @@ export async function runAllTests() {
     assert.ok(emotionChipsSrc.includes('logMoodSelection'));
   });
 
+  await runTest('13. Switching moods caps picks at <=3 and opens distinct mood-tailored recommendations', () => {
+    const emptyState = createEmptyRecommendationUserState();
+    const nowIso = new Date().toISOString();
+
+    const calmRes = generateRecommendations(realCatalog, {
+      userId: 'u-switch',
+      currentMood: 'Calm',
+      recentMoods: [{ mood: 'Calm', timestamp: nowIso }],
+      userState: emptyState,
+    });
+    assert.ok(calmRes.items.length >= 1 && calmRes.items.length <= 3);
+
+    // Switch to Energy even with Calm still in recentMoods
+    const energyRes = generateRecommendations(realCatalog, {
+      userId: 'u-switch',
+      currentMood: 'Energy',
+      recentMoods: [
+        { mood: 'Energy', timestamp: nowIso },
+        { mood: 'Calm', timestamp: nowIso },
+      ],
+      userState: emptyState,
+    });
+    assert.ok(energyRes.items.length >= 1 && energyRes.items.length <= 3);
+    assert.notEqual(
+      energyRes.items[0].experience.id,
+      calmRes.items[0].experience.id,
+      'Switching from Calm to Energy must open different top recommendation'
+    );
+
+    // Switch to Reflection (sad_low)
+    const reflectionRes = generateRecommendations(realCatalog, {
+      userId: 'u-switch',
+      currentMood: 'Reflection',
+      recentMoods: [
+        { mood: 'Reflection', timestamp: nowIso },
+        { mood: 'Energy', timestamp: nowIso },
+      ],
+      userState: emptyState,
+    });
+    assert.ok(reflectionRes.items.length >= 1 && reflectionRes.items.length <= 3);
+    assert.notEqual(
+      reflectionRes.items[0].experience.id,
+      energyRes.items[0].experience.id,
+      'Switching from Energy to Reflection must open different top recommendation'
+    );
+  });
+
+  await runTest('14. PersonalizedRecommendationsSection uses horizontal sliding window & EmotionChips syncs activeMood', () => {
+    const sectionSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../../components/home/PersonalizedRecommendationsSection.tsx'),
+      'utf8'
+    );
+    const emotionChipsSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../../components/home/EmotionChips.tsx'),
+      'utf8'
+    );
+
+    assert.ok(sectionSrc.includes('horizontal'), 'Must render horizontal sliding ScrollView');
+    assert.ok(sectionSrc.includes('snapToInterval'), 'Must snap cleanly between cards');
+    assert.ok(sectionSrc.includes('scrollTo'), 'Must support sliding/resetting via scrollTo');
+    assert.ok(sectionSrc.includes('dotsRow'), 'Must render pagination dots for sliding window');
+    assert.ok(emotionChipsSrc.includes('activeMood'), 'EmotionChips must sync with activeMood');
+  });
+
   const failed = results.filter((r) => !r.passed);
   console.log(`\n=== SUMMARY: ${results.length - failed.length}/${results.length} passed ===\n`);
   if (failed.length > 0) {

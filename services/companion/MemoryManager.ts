@@ -9,9 +9,13 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { auth } from '../../config/firebase';
 import { UserMemory, EmotionalState, ConversationMessage, EmotionalHistoryEntry } from './types';
 
-const MEMORY_KEY = 'NIRVAHA_USER_MEMORY';
+function getMemoryKey(): string {
+  const uid = auth?.currentUser?.uid || 'guest';
+  return `NIRVAHA_USER_MEMORY_${uid}`;
+}
 const MAX_THEMES = 15;
 const MAX_GOALS = 10;
 const MAX_LIFE_EVENTS = 10;
@@ -39,7 +43,7 @@ const THEME_KEYWORDS: Record<string, string[]> = {
  */
 export async function loadMemory(): Promise<UserMemory> {
   try {
-    const stored = await AsyncStorage.getItem(MEMORY_KEY);
+    const stored = await AsyncStorage.getItem(getMemoryKey());
     if (stored) {
       return JSON.parse(stored) as UserMemory;
     }
@@ -57,7 +61,7 @@ export async function loadMemory(): Promise<UserMemory> {
 export async function saveMemory(memory: UserMemory): Promise<void> {
   try {
     memory.lastUpdated = Date.now();
-    await AsyncStorage.setItem(MEMORY_KEY, JSON.stringify(memory));
+    await AsyncStorage.setItem(getMemoryKey(), JSON.stringify(memory));
   } catch (error) {
     console.error('[MemoryManager] Error saving memory:', error);
   }

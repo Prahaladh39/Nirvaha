@@ -1,15 +1,21 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   Bookmark,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Play,
   RotateCcw,
@@ -23,9 +29,13 @@ import { useRecommendations } from '../../contexts/RecommendationContext';
 import { ScoredRecommendation } from '../../types/recommendations';
 import RecommendationArtwork from './RecommendationArtwork';
 
+const HORIZONTAL_PADDING = 20;
+const CARD_GAP = 12;
+
 export default function PersonalizedRecommendationsSection() {
   const {
     recommendations,
+    activeMood,
     contextLabel,
     loading,
     isOfflineFallback,
@@ -36,8 +46,34 @@ export default function PersonalizedRecommendationsSection() {
     refreshRecommendations,
   } = useRecommendations();
 
-  const primary = recommendations[0] ?? null;
-  const secondary = recommendations.slice(1, 3);
+  const { width: screenWidth } = useWindowDimensions();
+  const cardWidth = Math.max(260, screenWidth - HORIZONTAL_PADDING * 2);
+  const snapInterval = cardWidth + CARD_GAP;
+
+  const scrollRef = useRef<ScrollView>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const visibleRecommendations = recommendations.slice(0, 3);
+  const firstId = visibleRecommendations[0]?.experience.id ?? '';
+
+  // Reset sliding window to the first card whenever mood or top recommendation changes
+  useEffect(() => {
+    setActiveIndex(0);
+    scrollRef.current?.scrollTo({ x: 0, animated: true });
+  }, [activeMood, firstId]);
+
+  const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offsetX = event.nativeEvent.contentOffset.x;
+    const nextIndex = Math.round(offsetX / snapInterval);
+    const clamped = Math.max(0, Math.min(visibleRecommendations.length - 1, nextIndex));
+    setActiveIndex(clamped);
+  };
+
+  const scrollToIndex = (index: number) => {
+    const clamped = Math.max(0, Math.min(visibleRecommendations.length - 1, index));
+    setActiveIndex(clamped);
+    scrollRef.current?.scrollTo({ x: clamped * snapInterval, animated: true });
+  };
 
   return (
     <Animated.View
@@ -58,61 +94,141 @@ export default function PersonalizedRecommendationsSection() {
           </Text>
         </View>
 
-        {isOfflineFallback ? (
-          <View style={styles.offlinePill} accessibilityLabel="Offline mode active">
-            <WifiOff size={11} color={theme.colors.healingGreenLight} />
-            <Text style={styles.offlinePillText}>Offline</Text>
-          </View>
-        ) : null}
+        <View style={styles.headerRight}>
+          {visibleRecommendations.length > 1 ? (
+            <View style={styles.slideCounterPill}>
+              <Text style={styles.slideCounterText}>
+                {activeIndex + 1} / {visibleRecommendations.length}
+              </Text>
+            </View>
+          ) : null}
+
+          {isOfflineFallback ? (
+            <View style={styles.offlinePill} accessibilityLabel="Offline mode active">
+              <WifiOff size={11} color={theme.colors.healingGreenLight} />
+              <Text style={styles.offlinePillText}>Offline</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
 
       {/* Loading State */}
-      {loading && recommendations.length === 0 ? (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator size="small" color={theme.colors.gold} />
-          <Text style={styles.loadingText}>Curating suggestions for your moment...</Text>
+      {loading && visibleRecommendations.length === 0 ? (
+        <View style={styles.stateBoxWrapper}>
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="small" color={theme.colors.gold} />
+            <Text style={styles.loadingText}>Curating suggestions for your moment...</Text>
+          </View>
         </View>
-      ) : !primary ? (
+      ) : visibleRecommendations.length === 0 ? (
         /* Empty / All-Dismissed Graceful Fallback */
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>You{"'"}re all caught up for this session</Text>
-          <Text style={styles.emptySubtitle}>
-            Explore Sound Healing or the Collection anytime, or refresh for new suggestions.
-          </Text>
-          <Pressable
-            style={({ pressed }) => [styles.refreshBtn, pressed && styles.pressed]}
-            onPress={refreshRecommendations}
-            accessibilityRole="button"
-            accessibilityLabel="Refresh recommendations"
-          >
-            <RotateCcw size={14} color="#FFFFFF" />
-            <Text style={styles.refreshBtnText}>Refresh Picks</Text>
-          </Pressable>
+        <View style={styles.stateBoxWrapper}>
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>You{"'"}re all caught up for this session</Text>
+            <Text style={styles.emptySubtitle}>
+              Explore Sound Healing or the Collection anytime, or refresh for new suggestions.
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.refreshBtn, pressed && styles.pressed]}
+              onPress={refreshRecommendations}
+              accessibilityRole="button"
+              accessibilityLabel="Refresh recommendations"
+            >
+              <RotateCcw size={14} color="#FFFFFF" />
+              <Text style={styles.refreshBtnText}>Refresh Picks</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <>
-          {/* Primary Featured Recommendation Card */}
-          <PrimaryRecommendationCard
-            recommendation={primary}
-            onStart={() => startRecommendation(primary)}
-            onToggleSave={() => toggleSaveRecommendation(primary)}
-            onDismiss={() => dismissRecommendation(primary)}
-            onNotRelevant={() => markNotRelevant(primary)}
-          />
-
-          {/* Up to 2 Secondary Suggestions */}
-          {secondary.length > 0 ? (
-            <View style={styles.secondaryList}>
-              {secondary.map((rec) => (
-                <SecondaryRecommendationCard
-                  key={rec.experience.id}
+          {/* Horizontal Sliding Window */}
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={snapInterval}
+            snapToAlignment="start"
+            decelerationRate="fast"
+            disableIntervalMomentum
+            onMomentumScrollEnd={handleMomentumScrollEnd}
+            scrollEventThrottle={16}
+            contentContainerStyle={styles.sliderContent}
+          >
+            {visibleRecommendations.map((rec, index) => (
+              <View
+                key={rec.experience.id}
+                style={[styles.slideItem, { width: cardWidth }]}
+              >
+                <RecommendationSlideCard
                   recommendation={rec}
+                  index={index}
                   onStart={() => startRecommendation(rec)}
                   onToggleSave={() => toggleSaveRecommendation(rec)}
                   onDismiss={() => dismissRecommendation(rec)}
                   onNotRelevant={() => markNotRelevant(rec)}
                 />
-              ))}
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* Pagination Controls & Dots */}
+          {visibleRecommendations.length > 1 ? (
+            <View style={styles.paginationRow}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.navArrowBtn,
+                  activeIndex === 0 && styles.navArrowDisabled,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => scrollToIndex(activeIndex - 1)}
+                disabled={activeIndex === 0}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Previous recommendation"
+              >
+                <ChevronLeft size={14} color={activeIndex === 0 ? 'rgba(255,255,255,0.28)' : '#FFFFFF'} />
+              </Pressable>
+
+              <View style={styles.dotsRow}>
+                {visibleRecommendations.map((rec, idx) => (
+                  <Pressable
+                    key={rec.experience.id}
+                    onPress={() => scrollToIndex(idx)}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Go to recommendation ${idx + 1}`}
+                  >
+                    <View
+                      style={[
+                        styles.dot,
+                        activeIndex === idx && styles.activeDot,
+                      ]}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.navArrowBtn,
+                  activeIndex === visibleRecommendations.length - 1 && styles.navArrowDisabled,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => scrollToIndex(activeIndex + 1)}
+                disabled={activeIndex === visibleRecommendations.length - 1}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Next recommendation"
+              >
+                <ChevronRight
+                  size={14}
+                  color={
+                    activeIndex === visibleRecommendations.length - 1
+                      ? 'rgba(255,255,255,0.28)'
+                      : '#FFFFFF'
+                  }
+                />
+              </Pressable>
             </View>
           ) : null}
         </>
@@ -123,14 +239,16 @@ export default function PersonalizedRecommendationsSection() {
 
 interface CardActionProps {
   recommendation: ScoredRecommendation;
+  index: number;
   onStart: () => void;
   onToggleSave: () => void;
   onDismiss: () => void;
   onNotRelevant: () => void;
 }
 
-function PrimaryRecommendationCard({
+function RecommendationSlideCard({
   recommendation,
+  index,
   onStart,
   onToggleSave,
   onDismiss,
@@ -141,7 +259,7 @@ function PrimaryRecommendationCard({
   return (
     <View style={styles.primaryCardWrapper}>
       <LinearGradient
-        colors={['#16281E', '#0F1C15', '#0B130F']}
+        colors={index === 0 ? ['#16281E', '#0F1C15', '#0B130F'] : ['#13221A', '#0D1812', '#0A110D']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.primaryCard}
@@ -164,9 +282,13 @@ function PrimaryRecommendationCard({
               <View style={styles.continueBadge}>
                 <Text style={styles.continueBadgeText}>CONTINUE</Text>
               </View>
-            ) : (
+            ) : index === 0 ? (
               <View style={styles.topPickBadge}>
                 <Text style={styles.topPickBadgeText}>TOP PICK</Text>
+              </View>
+            ) : (
+              <View style={styles.pickIndexBadge}>
+                <Text style={styles.pickIndexText}>PICK #{index + 1}</Text>
               </View>
             )}
           </View>
@@ -193,7 +315,7 @@ function PrimaryRecommendationCard({
             artwork={experience.artwork}
             fallbackIcon={experience.fallbackIcon}
             accentColor={experience.accentColor}
-            size={80}
+            size={76}
             borderRadius={16}
           />
 
@@ -280,120 +402,12 @@ function PrimaryRecommendationCard({
   );
 }
 
-function SecondaryRecommendationCard({
-  recommendation,
-  onStart,
-  onToggleSave,
-  onDismiss,
-  onNotRelevant,
-}: CardActionProps) {
-  const { experience, isSaved, isContinue } = recommendation;
-
-  return (
-    <View style={styles.secondaryCard}>
-      <Pressable
-        style={({ pressed }) => [styles.secondaryTopRow, pressed && { opacity: 0.9 }]}
-        onPress={onStart}
-        accessibilityRole="button"
-        accessibilityLabel={`${isContinue ? 'Continue' : 'Start Now'} ${experience.title}`}
-      >
-        <RecommendationArtwork
-          artwork={experience.artwork}
-          fallbackIcon={experience.fallbackIcon}
-          accentColor={experience.accentColor}
-          size={58}
-          borderRadius={14}
-        />
-
-        <View style={styles.secondaryTextCol}>
-          <View style={styles.secondaryMetaRow}>
-            <Text style={styles.secondaryCategory}>{experience.categoryLabel}</Text>
-            {experience.durationLabel ? (
-              <Text style={styles.secondaryDuration}>· {experience.durationLabel}</Text>
-            ) : null}
-          </View>
-          <Text style={styles.secondaryTitle} numberOfLines={1}>
-            {experience.title}
-          </Text>
-          <Text style={styles.secondaryDesc} numberOfLines={2}>
-            {experience.description}
-          </Text>
-        </View>
-      </Pressable>
-
-      <View style={styles.secondaryActionsRow}>
-        <Pressable
-          style={({ pressed }) => [styles.compactStartBtn, pressed && styles.pressed]}
-          onPress={onStart}
-          accessibilityRole="button"
-          accessibilityLabel={`${isContinue ? 'Continue' : 'Start Now'} ${experience.title}`}
-        >
-          <Play size={11} color="#FFFFFF" fill="#FFFFFF" />
-          <Text style={styles.compactStartText}>
-            {isContinue ? 'Continue' : 'Start Now'}
-          </Text>
-        </Pressable>
-
-        <View style={styles.compactUtilityGroup}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.compactUtilityBtn,
-              isSaved && styles.compactUtilitySaved,
-              pressed && styles.pressed,
-            ]}
-            onPress={onToggleSave}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={isSaved ? 'Saved' : 'Save'}
-          >
-            <Bookmark
-              size={12}
-              color={isSaved ? theme.colors.gold : 'rgba(255,255,255,0.7)'}
-              fill={isSaved ? theme.colors.gold : 'transparent'}
-            />
-            <Text
-              style={[
-                styles.compactUtilityText,
-                isSaved && { color: theme.colors.gold },
-              ]}
-            >
-              {isSaved ? 'Saved' : 'Save'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.compactUtilityBtn, pressed && styles.pressed]}
-            onPress={onDismiss}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={`Dismiss ${experience.title}`}
-          >
-            <X size={12} color="rgba(255,255,255,0.65)" />
-            <Text style={styles.compactUtilityText}>Dismiss</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.compactUtilityBtn, pressed && styles.pressed]}
-            onPress={onNotRelevant}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={`Mark ${experience.title} not relevant`}
-          >
-            <ThumbsDown size={11} color="rgba(255,255,255,0.55)" />
-            <Text style={styles.compactUtilityTextMuted}>Not Relevant</Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 20,
     marginBottom: 24,
   },
   sectionHeader: {
+    paddingHorizontal: HORIZONTAL_PADDING,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -421,6 +435,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: 'rgba(255,255,255,0.62)',
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  slideCounterPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  slideCounterText: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 10.5,
+    color: 'rgba(255,255,255,0.78)',
+  },
   offlinePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -436,6 +468,9 @@ const styles = StyleSheet.create({
     fontFamily: theme.typography.bodyMedium,
     fontSize: 10,
     color: theme.colors.healingGreenLight,
+  },
+  stateBoxWrapper: {
+    paddingHorizontal: HORIZONTAL_PADDING,
   },
   loadingCard: {
     backgroundColor: '#121C16',
@@ -489,6 +524,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#FFFFFF',
     fontWeight: '600',
+  },
+  sliderContent: {
+    paddingHorizontal: HORIZONTAL_PADDING,
+    gap: CARD_GAP,
+  },
+  slideItem: {
+    flexShrink: 0,
   },
   primaryCardWrapper: {
     borderRadius: 22,
@@ -559,6 +601,20 @@ const styles = StyleSheet.create({
     fontFamily: theme.typography.bodyMedium,
     fontSize: 9,
     color: theme.colors.gold,
+    letterSpacing: 0.6,
+  },
+  pickIndexBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  pickIndexText: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 9,
+    color: 'rgba(255, 255, 255, 0.78)',
     letterSpacing: 0.6,
   },
   continueBadge: {
@@ -675,109 +731,41 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: 'rgba(255,255,255,0.52)',
   },
-  secondaryList: {
-    marginTop: 10,
-    gap: 10,
-  },
-  secondaryCard: {
-    backgroundColor: '#111A15',
-    borderRadius: 18,
-    padding: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(45, 90, 76, 0.32)',
-  },
-  secondaryTopRow: {
+  paginationRow: {
+    marginTop: 12,
+    paddingHorizontal: HORIZONTAL_PADDING,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 10,
+    justifyContent: 'center',
+    gap: 14,
   },
-  secondaryTextCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  secondaryMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 2,
-  },
-  secondaryCategory: {
-    fontFamily: theme.typography.bodyMedium,
-    fontSize: 10,
-    color: theme.colors.gold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  secondaryDuration: {
-    fontFamily: theme.typography.body,
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.55)',
-  },
-  secondaryTitle: {
-    fontFamily: theme.typography.display,
-    fontSize: 15,
-    color: '#FFFFFF',
-    marginBottom: 2,
-  },
-  secondaryDesc: {
-    fontFamily: theme.typography.body,
-    fontSize: 11.5,
-    color: 'rgba(255,255,255,0.65)',
-    lineHeight: 15,
-  },
-  secondaryActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  compactStartBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: theme.colors.healingGreen,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+  navArrowBtn: {
+    width: 28,
+    height: 28,
     borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  compactStartText: {
-    fontFamily: theme.typography.bodyMedium,
-    fontSize: 11.5,
-    color: '#FFFFFF',
-    fontWeight: '600',
+  navArrowDisabled: {
+    opacity: 0.45,
   },
-  compactUtilityGroup: {
+  dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flexWrap: 'wrap',
   },
-  compactUtilityBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.28)',
   },
-  compactUtilitySaved: {
-    backgroundColor: 'rgba(212, 175, 55, 0.14)',
-    borderColor: 'rgba(212, 175, 55, 0.4)',
-  },
-  compactUtilityText: {
-    fontFamily: theme.typography.body,
-    fontSize: 10.5,
-    color: 'rgba(255,255,255,0.78)',
-  },
-  compactUtilityTextMuted: {
-    fontFamily: theme.typography.body,
-    fontSize: 10.5,
-    color: 'rgba(255,255,255,0.58)',
+  activeDot: {
+    width: 18,
+    backgroundColor: theme.colors.healingGreen,
   },
   pressed: {
     opacity: 0.8,

@@ -264,6 +264,13 @@ class CompanionManagerClass {
     this.activeSessions.delete(mentorId);
   }
 
+  /**
+   * Clear all in-memory companion sessions (e.g., on sign out or account switch).
+   */
+  resetAllSessions(): void {
+    this.activeSessions.clear();
+  }
+
   // ── Internal Helpers ────────────────────────────────────────────
 
   private createMessage(

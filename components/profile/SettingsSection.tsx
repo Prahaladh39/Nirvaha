@@ -1,16 +1,30 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { LogOut, Mail, ShieldAlert, ChevronRight } from 'lucide-react-native';
+import { LogOut, Mail, ShieldAlert, ChevronRight, FileText, ShieldCheck } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../config/firebase';
 import { theme } from '../../constants/theme';
 import { LinearGradient } from 'expo-linear-gradient';
+import { CompanionManager } from '../../services/companion/CompanionManager';
+import { invalidateYogaCache } from '../../services/yogaService';
+import {
+  TERMS_AND_CONDITIONS,
+  PRIVACY_POLICY,
+  DPDP_ACT_COMPLIANCE,
+  GLOBAL_PRIVACY_PRINCIPLES,
+} from '../../constants/consentData';
+import ConsentModal from '../auth/ConsentModal';
 
 export default function SettingsSection() {
+  const [viewTerms, setViewTerms] = useState(false);
+  const [viewPrivacy, setViewPrivacy] = useState(false);
+
   const handleLogout = async () => {
     try {
+      CompanionManager.resetAllSessions();
+      invalidateYogaCache();
       await signOut(auth);
       // After signOut, the onAuthStateChanged listener in the root layout
       // will detect user === null and redirect to /pages/Auth automatically.
@@ -51,6 +65,28 @@ export default function SettingsSection() {
       </View>
 
       <View style={styles.menuList}>
+        <Pressable
+          style={styles.menuItem}
+          onPress={() => setViewPrivacy(true)}
+        >
+          <View style={styles.menuItemLeft}>
+            <ShieldCheck size={16} color="rgba(255,255,255,0.6)" />
+            <Text style={styles.menuItemText}>Privacy Policy & DPDP Rights</Text>
+          </View>
+          <ChevronRight size={14} color="rgba(255,255,255,0.3)" />
+        </Pressable>
+
+        <Pressable
+          style={styles.menuItem}
+          onPress={() => setViewTerms(true)}
+        >
+          <View style={styles.menuItemLeft}>
+            <FileText size={16} color="rgba(255,255,255,0.6)" />
+            <Text style={styles.menuItemText}>Terms & Conditions</Text>
+          </View>
+          <ChevronRight size={14} color="rgba(255,255,255,0.3)" />
+        </Pressable>
+
         <Pressable 
           style={styles.menuItem}
           onPress={() => router.push('/pages/ContactUs' as any)}
@@ -73,6 +109,19 @@ export default function SettingsSection() {
           <ChevronRight size={14} color="rgba(255,255,255,0.3)" />
         </Pressable>
       </View>
+
+      <ConsentModal
+        visible={viewTerms}
+        onClose={() => setViewTerms(false)}
+        title="Terms & Conditions"
+        sections={[...TERMS_AND_CONDITIONS, DPDP_ACT_COMPLIANCE]}
+      />
+      <ConsentModal
+        visible={viewPrivacy}
+        onClose={() => setViewPrivacy(false)}
+        title="Privacy Policy & DPDP Notice"
+        sections={[...PRIVACY_POLICY, DPDP_ACT_COMPLIANCE, GLOBAL_PRIVACY_PRINCIPLES]}
+      />
 
       <Pressable 
         style={styles.logoutBtn}

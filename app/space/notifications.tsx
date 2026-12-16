@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, Pressable, FlatList, ActivityIndicator } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { ArrowLeft, MessageCircle } from 'lucide-react-native';
-import { collection, query, orderBy, onSnapshot, doc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, deleteDoc, writeBatch, limit } from 'firebase/firestore';
 import { db, auth } from '../../config/firebase';
 import { theme } from '../../constants/theme';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -21,6 +21,7 @@ export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
+  const deletingIdsRef = useRef<Set<string>>(new Set());
 
   const currentUser = auth.currentUser;
 
@@ -31,7 +32,7 @@ export default function NotificationsScreen() {
     }
 
     const notifRef = collection(db, 'users', currentUser.uid, 'notifications');
-    const q = query(notifRef, orderBy('createdAt', 'desc'));
+    const q = query(notifRef, orderBy('createdAt', 'desc'), limit(40));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetched: AppNotification[] = [];
@@ -52,11 +53,14 @@ export default function NotificationsScreen() {
         }
       });
 
-      // Lazy cleanup of old notifications
+      // Deduplicated lazy cleanup of old notifications
       docsToDelete.forEach(async (id) => {
+        if (deletingIdsRef.current.has(id)) return;
+        deletingIdsRef.current.add(id);
         try {
           await deleteDoc(doc(db, 'users', currentUser.uid, 'notifications', id));
         } catch (e) {
+          deletingIdsRef.current.delete(id);
           console.error("Error auto-deleting old notification", e);
         }
       });

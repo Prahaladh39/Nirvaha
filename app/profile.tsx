@@ -6,6 +6,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import ProfileHeader from '../components/profile/ProfileHeader';
 import JourneyCard from '../components/profile/JourneyCard';
 import PersonalStats from '../components/profile/PersonalStats';
+import ProgressBadgesSection from '../components/profile/ProgressBadgesSection';
+import ChallengesCouponsSection from '../components/profile/ChallengesCouponsSection';
 import SettingsSection from '../components/profile/SettingsSection';
 import BottomNav from '../components/navigation/BottomNav';
 import { theme } from '../constants/theme';
@@ -26,6 +28,8 @@ export default function ProfileScreen() {
           <ProfileHeader />
           <JourneyCard />
           <PersonalStats />
+          <ProgressBadgesSection />
+          <ChallengesCouponsSection />
           <SettingsSection />
 
           <Text style={styles.footerQuote}>
