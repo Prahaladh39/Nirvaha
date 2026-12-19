@@ -105,6 +105,17 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Sound Healing playlists & tracks (published metadata readable; admin-only writes)
+    match /sound_healing_playlists/{playlistId} {
+      allow read: if resource.data.publicationStatus == 'published' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /sound_healing_tracks/{trackId} {
+      allow read: if resource.data.publicationStatus == 'published' || isAdmin();
+      allow write: if isAdmin();
+    }
+
     // PRD-03: Yoga Poses (published poses readable dynamically; only admins may write)
     match /yoga_poses/{poseId} {
       allow read: if resource.data.publicationStatus == 'published' || isAdmin();

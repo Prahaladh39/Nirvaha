@@ -9,9 +9,11 @@ import { LinearGradient } from "expo-linear-gradient";
 import {
   Pause,
   Play,
+  RefreshCw,
   Repeat,
   SkipBack,
   SkipForward,
+  WifiOff,
   X,
 } from "lucide-react-native";
 import React, { useEffect, useMemo, useState, useRef } from "react";
@@ -50,6 +52,10 @@ import { SoundTrack } from "../../constants/soundHealingData";
 import { theme } from "../../constants/theme";
 import { useRecommendations } from "../../contexts/RecommendationContext";
 import { useEngagement } from "../../contexts/EngagementContext";
+import {
+  checkAudioStreamReachable,
+  OFFLINE_PLAYBACK_ERROR_MESSAGE,
+} from "../../services/soundHealingService";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const ARTWORK_SIZE = SCREEN_WIDTH * 0.82
@@ -72,140 +78,140 @@ interface VisualTheme {
   insightBg: string;
   quote: string;
   intention: string;
-  frequency: string;
   tags: string[];
 }
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-// Returns a premium visual theme mapped to each specific track type
+// Returns a calm, neutral visual theme mapped to each Sound Healing playlist
 function getTrackTheme(track: SoundTrack | null): VisualTheme {
   const defaultTheme: VisualTheme = {
     primary: "#E6F4FE",
-    secondary: "rgba(255, 255, 255, 0.6)",
+    secondary: "rgba(255, 255, 255, 0.65)",
     glow: "rgba(45, 90, 76, 0.35)",
-    accent: "#D4AF37", // Gold
-    bgColors: ["#0E2A1C", "#071710"], // Deep healing green base
+    accent: "#D4AF37",
+    bgColors: ["#0E2A1C", "#071710"],
     tagBg: "rgba(212, 175, 55, 0.12)",
     tagText: "#D4AF37",
     insightBg: "rgba(255, 255, 255, 0.03)",
-    quote: "Let the sound guide you back to balance.",
-    intention: "Inner Harmony",
-    frequency: "432 Hz",
-    tags: ["Healing", "Stillness", "Calm"],
+    quote: "Take a slow breath and let the sound support a quiet moment.",
+    intention: "Calm Listening",
+    tags: ["Relaxation", "Stillness", "Mindfulness"],
   };
 
   if (!track) return defaultTheme;
 
-  const id = track.id.toLowerCase();
-  const title = track.title.toLowerCase();
-  const category = (track.category || "").toLowerCase();
+  const category = (track.playlistId || track.category || "").toLowerCase();
 
-  // Desert / Amber / Gold tones
-  if (id.includes("desert") || title.includes("desert") || category === "frequency") {
+  if (category === "chittodvega") {
     return {
-      primary: "#FFE4B5",
-      secondary: "rgba(255, 222, 173, 0.7)",
-      glow: "rgba(229, 169, 60, 0.4)",
+      primary: "#E0F2EE",
+      secondary: "rgba(200, 235, 226, 0.72)",
+      glow: "rgba(77, 182, 155, 0.35)",
+      accent: "#6BC5B0",
+      bgColors: ["#0D2A23", "#05120F"],
+      tagBg: "rgba(107, 197, 176, 0.12)",
+      tagText: "#6BC5B0",
+      insightBg: "rgba(107, 197, 176, 0.05)",
+      quote: "Settle into steady sound and give your thoughts space to slow down.",
+      intention: "Calm & Stillness",
+      tags: ["Stillness", "Ambient", "Water"],
+    };
+  }
+
+  if (category === "vishada") {
+    return {
+      primary: "#FFEAD1",
+      secondary: "rgba(255, 222, 186, 0.72)",
+      glow: "rgba(229, 169, 60, 0.35)",
       accent: "#E5A93C",
-      bgColors: ["#2B1B0D", "#1A1008"],
+      bgColors: ["#2B1B0D", "#150D07"],
       tagBg: "rgba(229, 169, 60, 0.12)",
       tagText: "#E5A93C",
       insightBg: "rgba(229, 169, 60, 0.05)",
-      quote: "In the depth of stillness, we find our truest reflection.",
-      intention: "Deep Stillness",
-      frequency: "528 Hz",
-      tags: ["Stillness", "Warmth", "Grounding"],
+      quote: "Warm acoustic sounds crafted for gentle moments of renewal.",
+      intention: "Warmth & Renewal",
+      tags: ["Warmth", "Acoustic", "Renewal"],
     };
   }
 
-  // Ocean / Water / Coastal tones (Teal/Blue)
-  if (id.includes("tides") || title.includes("tides") || title.includes("ocean") || id.includes("conch") || category === "breath") {
-    return {
-      primary: "#E0F7FA",
-      secondary: "rgba(178, 235, 242, 0.7)",
-      glow: "rgba(77, 208, 225, 0.35)",
-      accent: "#4DD0E1",
-      bgColors: ["#0A252D", "#041114"],
-      tagBg: "rgba(77, 208, 225, 0.12)",
-      tagText: "#4DD0E1",
-      insightBg: "rgba(77, 208, 225, 0.05)",
-      quote: "Listen to the tide within you, rising and falling in perfect peace.",
-      intention: "Conscious Breath",
-      frequency: "741 Hz",
-      tags: ["Breath", "Ocean", "Flow"],
-    };
-  }
-
-  // Forest / Pines / Grounding tones (Deep Green/Earth)
-  if (id.includes("pine") || title.includes("pine") || id.includes("forest") || title.includes("forest") || category === "nature" || category === "grounding") {
+  if (category === "anavasthitatva") {
     return {
       primary: "#E8F5E9",
-      secondary: "rgba(200, 230, 201, 0.7)",
-      glow: "rgba(129, 199, 132, 0.35)",
+      secondary: "rgba(200, 230, 201, 0.72)",
+      glow: "rgba(129, 199, 132, 0.32)",
       accent: "#81C784",
-      bgColors: ["#092418", "#04100A"],
+      bgColors: ["#132418", "#070E09"],
       tagBg: "rgba(129, 199, 132, 0.12)",
       tagText: "#81C784",
       insightBg: "rgba(129, 199, 132, 0.05)",
-      quote: "Stand tall like the pines, rooted deep in the present moment.",
-      intention: "Earth Grounding",
-      frequency: "528 Hz",
-      tags: ["Grounding", "Restoration", "Nature"],
+      quote: "Notice the steady rhythm and reconnect with the present moment.",
+      intention: "Grounding",
+      tags: ["Grounding", "Rhythm", "Stability"],
     };
   }
 
-  // Sunrise / Dawn tones (Warm Peach/Coral)
-  if (id.includes("dawn") || title.includes("dawn") || id.includes("morning") || title.includes("morning")) {
-    return {
-      primary: "#FFECE6",
-      secondary: "rgba(255, 218, 204, 0.7)",
-      glow: "rgba(255, 138, 101, 0.35)",
-      accent: "#FF8A65",
-      bgColors: ["#2B1511", "#140907"],
-      tagBg: "rgba(255, 138, 101, 0.12)",
-      tagText: "#FF8A65",
-      insightBg: "rgba(255, 138, 101, 0.05)",
-      quote: "Each morning is a new beginning, a quiet space to reset.",
-      intention: "Morning Clarity",
-      frequency: "528 Hz",
-      tags: ["Dawn", "Renewal", "Calm"],
-    };
-  }
-
-  // Sleep / Midnight / Night (Midnight Indigo)
-  if (category === "sleep" || id.includes("sleep") || title.includes("sleep") || id.includes("night") || title.includes("night")) {
+  if (category === "ati_jagaran") {
     return {
       primary: "#E8EAF6",
-      secondary: "rgba(197, 202, 233, 0.7)",
+      secondary: "rgba(197, 202, 233, 0.72)",
       glow: "rgba(121, 134, 203, 0.3)",
       accent: "#7986CB",
       bgColors: ["#0C0E24", "#050611"],
       tagBg: "rgba(121, 134, 203, 0.12)",
       tagText: "#7986CB",
       insightBg: "rgba(121, 134, 203, 0.05)",
-      quote: "Release the day, let the quiet night cradle your thoughts.",
+      quote: "Unwind gradually with soft soundscapes curated for evening rest.",
       intention: "Deep Rest",
-      frequency: "432 Hz",
-      tags: ["Rest", "Sleep", "Silence"],
+      tags: ["Evening", "Rest", "Wind-down"],
     };
   }
 
-  // Mantras / Spiritual (Deep Purple/Violet)
-  if (category === "mantras" || id.includes("mantra") || title.includes("mantra")) {
+  if (category === "krodha_prakopa") {
+    return {
+      primary: "#E0F7FA",
+      secondary: "rgba(178, 235, 242, 0.72)",
+      glow: "rgba(77, 208, 225, 0.32)",
+      accent: "#4DD0E1",
+      bgColors: ["#0A252D", "#041114"],
+      tagBg: "rgba(77, 208, 225, 0.12)",
+      tagText: "#4DD0E1",
+      insightBg: "rgba(77, 208, 225, 0.05)",
+      quote: "Pause, soften your shoulders, and let cooling sounds create breathing room.",
+      intention: "Cooling & Release",
+      tags: ["Release", "Cooling", "Pause"],
+    };
+  }
+
+  if (category === "samskara_udbodhana") {
     return {
       primary: "#F3E5F5",
-      secondary: "rgba(225, 190, 231, 0.7)",
-      glow: "rgba(186, 104, 200, 0.3)",
-      accent: "#BA68C8",
-      bgColors: ["#1C0B29", "#0B0410"],
-      tagBg: "rgba(186, 104, 200, 0.12)",
-      tagText: "#BA68C8",
-      insightBg: "rgba(186, 104, 200, 0.05)",
-      quote: "Let the repetition of sacred sound quiet the busy mind.",
-      intention: "Spiritual Calm",
-      frequency: "528 Hz",
-      tags: ["Spiritual", "Mantra", "Peace"],
+      secondary: "rgba(225, 190, 231, 0.72)",
+      glow: "rgba(186, 104, 200, 0.28)",
+      accent: "#C58FD1",
+      bgColors: ["#241226", "#100712"],
+      tagBg: "rgba(197, 143, 209, 0.12)",
+      tagText: "#C58FD1",
+      insightBg: "rgba(197, 143, 209, 0.05)",
+      quote: "Gentle instrumental textures intended to support quiet comfort.",
+      intention: "Comfort",
+      tags: ["Comfort", "Gentle", "Reflection"],
+    };
+  }
+
+  if (category === "indriya_pratighata") {
+    return {
+      primary: "#E6F4FE",
+      secondary: "rgba(200, 225, 240, 0.72)",
+      glow: "rgba(120, 180, 210, 0.3)",
+      accent: "#7FB9D6",
+      bgColors: ["#10242B", "#071115"],
+      tagBg: "rgba(127, 185, 214, 0.12)",
+      tagText: "#7FB9D6",
+      insightBg: "rgba(127, 185, 214, 0.05)",
+      quote: "Spacious tones designed to support calm attention and uncluttered focus.",
+      intention: "Clarity & Focus",
+      tags: ["Clarity", "Focus", "Minimal"],
     };
   }
 
@@ -502,14 +508,18 @@ export default function SoundPlayer({
 }: SoundPlayerProps) {
   const { recordActivityCompletion } = useRecommendations();
   const { getSavedPosition, reportProgress } = useEngagement();
-  const player = useAudioPlayer(track?.source ?? require("../../assets/audio/natureseye-blue-sky-binaural-meditation-191542.mp3"), { updateInterval: 200 });
+  const player = useAudioPlayer(null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const [progressWidth, setProgressWidth] = useState(0);
   const [isPlayState, setIsPlayState] = useState(false);
+  const [isCheckingNetwork, setIsCheckingNetwork] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
   const loadedTrackIdRef = useRef<string | null>(null);
   const completedTrackIdsRef = useRef<Set<string>>(new Set());
   const latestTrackPosRef = useRef<{ id: string; title: string; category: string; pos: number; dur: number } | null>(null);
   const [isAutoPlayPending, setIsAutoPlayPending] = useState(false);
+  const loadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setAudioModeAsync({
@@ -524,32 +534,98 @@ export default function SoundPlayer({
   }, []);
 
   useEffect(() => {
-    if (track) {
-      const isSameTrack = loadedTrackIdRef.current === track.id;
-      if (!isSameTrack) {
-        const source = track.source || require("../../assets/audio/natureseye-blue-sky-binaural-meditation-191542.mp3");
-        try {
-          player.replace(source);
-        } catch (error) {
-          console.warn("Unable to replace audio source", error);
-        }
-        player.loop = true; // Enable native loop
+    let cancelled = false;
+
+    if (!track) {
+      loadedTrackIdRef.current = null;
+      setPlaybackError(null);
+      setIsCheckingNetwork(false);
+      setIsAutoPlayPending(false);
+      if (loadTimerRef.current) {
+        clearTimeout(loadTimerRef.current);
+        loadTimerRef.current = null;
+      }
+      return;
+    }
+
+    const isSameTrack = loadedTrackIdRef.current === track.id && retryToken === 0;
+    if (isSameTrack) return;
+
+    setPlaybackError(null);
+    setIsCheckingNetwork(true);
+    setIsAutoPlayPending(false);
+    setIsPlayState(false);
+    try {
+      player.pause();
+    } catch {
+      // ignore pause errors before replacement
+    }
+
+    if (loadTimerRef.current) {
+      clearTimeout(loadTimerRef.current);
+      loadTimerRef.current = null;
+    }
+
+    checkAudioStreamReachable(track.audioUrl).then((check) => {
+      if (cancelled) return;
+      setIsCheckingNetwork(false);
+
+      if (!check.reachable || !track.audioUrl) {
+        loadedTrackIdRef.current = null;
+        setPlaybackError(check.reason || OFFLINE_PLAYBACK_ERROR_MESSAGE);
+        return;
+      }
+
+      try {
+        player.replace({ uri: track.audioUrl });
+        player.loop = true;
         const savedPos = getSavedPosition(`sound:${track.id}`);
         player.seekTo(savedPos > 3 ? savedPos : 0).catch(() => undefined);
-
-        setIsAutoPlayPending(true);
         loadedTrackIdRef.current = track.id;
+        setIsAutoPlayPending(true);
+
+        // Guard against hanging stream loads
+        loadTimerRef.current = setTimeout(() => {
+          setIsAutoPlayPending((pending) => {
+            if (pending) {
+              setPlaybackError(OFFLINE_PLAYBACK_ERROR_MESSAGE);
+            }
+            return false;
+          });
+        }, 12000);
+      } catch (error) {
+        console.warn("Unable to replace remote audio source", error);
+        loadedTrackIdRef.current = null;
+        setPlaybackError("Unable to load this audio track. Please try again.");
       }
-    }
-  }, [player, track]);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [player, track, retryToken, getSavedPosition]);
 
   useEffect(() => {
     if (track && status.isLoaded && isAutoPlayPending) {
+      if (loadTimerRef.current) {
+        clearTimeout(loadTimerRef.current);
+        loadTimerRef.current = null;
+      }
+      setPlaybackError(null);
       player.play();
       setIsAutoPlayPending(false);
       setIsPlayState(true);
     }
   }, [status.isLoaded, track, isAutoPlayPending, player]);
+
+  useEffect(() => {
+    return () => {
+      if (loadTimerRef.current) {
+        clearTimeout(loadTimerRef.current);
+        loadTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     player.loop = true; // Enable native loop
@@ -720,6 +796,15 @@ export default function SoundPlayer({
 
   const handlePlayPause = () => {
     if (!track) return;
+    if (playbackError) {
+      setRetryToken((prev) => prev + 1);
+      return;
+    }
+    if (isCheckingNetwork || (!status.isLoaded && isAutoPlayPending)) return;
+    if (!status.isLoaded) {
+      setRetryToken((prev) => prev + 1);
+      return;
+    }
     if (isPlaying) {
       player.pause();
       setIsPlayState(false);
@@ -895,12 +980,26 @@ export default function SoundPlayer({
                 </View>
                 <View style={styles.insightDivider} />
                 <View style={styles.insightCol}>
-                  <Text style={styles.insightLabel}>FREQUENCY</Text>
-                  <Text style={[styles.insightValue, { color: themeColors.primary }]}>
-                    {themeColors.frequency}
+                  <Text style={styles.insightLabel}>ARTIST</Text>
+                  <Text style={[styles.insightValue, { color: themeColors.primary }]} numberOfLines={1}>
+                    {track.artist || "Curated"}
                   </Text>
                 </View>
               </View>
+
+              {playbackError && (
+                <View style={styles.errorBanner}>
+                  <WifiOff size={16} color={theme.colors.gold} />
+                  <Text style={styles.errorBannerText}>{playbackError}</Text>
+                  <Pressable
+                    style={styles.retryButton}
+                    onPress={() => setRetryToken((prev) => prev + 1)}
+                  >
+                    <RefreshCw size={13} color="#0A0B0D" />
+                    <Text style={styles.retryButtonText}>Retry</Text>
+                  </Pressable>
+                </View>
+              )}
 
               {/* Breathing Waveform visualizer */}
               <BreathingWaveform playing={isPlaying} accentColor={themeColors.accent} />
@@ -979,7 +1078,9 @@ export default function SoundPlayer({
                       end={{ x: 1, y: 1 }}
                       style={styles.playButtonGradient}
                     >
-                      {!status.isLoaded ? (
+                      {playbackError ? (
+                        <RefreshCw size={22} color="#0A0B0D" />
+                      ) : isCheckingNetwork || (isAutoPlayPending && !status.isLoaded) ? (
                         <ActivityIndicator size="small" color="#0A0B0D" />
                       ) : isPlaying ? (
                         <Pause size={24} color="#0A0B0D" fill="#0A0B0D" />
@@ -1024,6 +1125,12 @@ export default function SoundPlayer({
                   &quot;{themeColors.quote}&quot;
                 </Text>
               </View>
+
+              {(track.licenseType || track.attribution) && (
+                <Text style={styles.attributionText}>
+                  {track.attribution || `License: ${track.licenseType}`}
+                </Text>
+              )}
             </ScrollView>
           </View>
         </Animated.View>
@@ -1331,5 +1438,48 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
     paddingHorizontal: 12,
+  },
+  errorBanner: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: "rgba(212, 175, 55, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(212, 175, 55, 0.35)",
+    marginBottom: 16,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontFamily: theme.typography.body,
+    fontSize: 12,
+    color: "#FFFFFF",
+    lineHeight: 16,
+  },
+  retryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#D4AF37",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  retryButtonText: {
+    fontFamily: theme.typography.body,
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#0A0B0D",
+  },
+  attributionText: {
+    fontFamily: theme.typography.body,
+    fontSize: 11,
+    color: "rgba(255, 255, 255, 0.45)",
+    textAlign: "center",
+    marginTop: 14,
+    lineHeight: 16,
   },
 });
