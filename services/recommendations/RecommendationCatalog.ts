@@ -55,9 +55,13 @@ const VALID_COLLECTION_CATEGORIES = new Set([
 ]);
 
 const VALID_SOUND_CATEGORIES = new Set([
-  'healing-vibes',
-  'ancient-music',
-  'nature-therapy',
+  'chittodvega',
+  'vishada',
+  'anavasthitatva',
+  'ati_jagaran',
+  'krodha_prakopa',
+  'samskara_udbodhana',
+  'indriya_pratighata',
 ]);
 
 export function parseDurationMinutes(duration?: string): number {
@@ -337,36 +341,67 @@ function classifySoundTrack(
   artwork: RecommendationArtworkRef;
   accentColor: string;
 } {
-  const tagLower = track.moodTag.toLowerCase();
+  const tagLower = (track.moodTag || '').toLowerCase();
 
-  if (categoryId === 'healing-vibes') {
-    return {
-      category: 'meditation',
-      targetMoodBuckets: ['stress_anxiety', 'focused_clarity', 'calm_balanced', 'neutral_unknown'],
-      moodTags: ['meditation', 'sound', 'stress', 'anxious', 'focus', tagLower],
-      artwork: { type: 'local', key: 'healing-vibes' },
-      accentColor: '#328C8C',
-    };
+  switch (categoryId) {
+    case 'chittodvega':
+      return {
+        category: 'sound',
+        targetMoodBuckets: ['stress_anxiety', 'calm_balanced', 'neutral_unknown'],
+        moodTags: ['sound', 'calm', 'stillness', 'stress', 'anxious', tagLower],
+        artwork: { type: 'local', key: 'nature-therapy' },
+        accentColor: '#1E4D43',
+      };
+    case 'vishada':
+      return {
+        category: 'sound',
+        targetMoodBuckets: ['sad_low', 'tired_low_energy', 'happy_grateful'],
+        moodTags: ['sound', 'gentle', 'renewal', 'sad', 'low', tagLower],
+        artwork: { type: 'local', key: 'ancient-music' },
+        accentColor: '#7A562E',
+      };
+    case 'anavasthitatva':
+      return {
+        category: 'sound',
+        targetMoodBuckets: ['stress_anxiety', 'focused_clarity', 'calm_balanced'],
+        moodTags: ['sound', 'grounding', 'stability', 'focus', tagLower],
+        artwork: { type: 'local', key: 'ancient-music' },
+        accentColor: '#3E5330',
+      };
+    case 'ati_jagaran':
+      return {
+        category: 'sound',
+        targetMoodBuckets: ['tired_low_energy', 'stress_anxiety', 'calm_balanced'],
+        moodTags: ['sound', 'rest', 'sleep', 'tired', 'evening', tagLower],
+        artwork: { type: 'local', key: 'healing-vibes' },
+        accentColor: '#2B3A63',
+      };
+    case 'krodha_prakopa':
+      return {
+        category: 'sound',
+        targetMoodBuckets: ['stress_anxiety', 'calm_balanced'],
+        moodTags: ['sound', 'cooling', 'release', 'calm', 'stress', tagLower],
+        artwork: { type: 'local', key: 'nature-therapy' },
+        accentColor: '#1C5659',
+      };
+    case 'samskara_udbodhana':
+      return {
+        category: 'sound',
+        targetMoodBuckets: ['sad_low', 'calm_balanced', 'neutral_unknown'],
+        moodTags: ['sound', 'comfort', 'gentle', 'sad', 'reflection', tagLower],
+        artwork: { type: 'local', key: 'healing-vibes' },
+        accentColor: '#5A3A54',
+      };
+    case 'indriya_pratighata':
+    default:
+      return {
+        category: 'meditation',
+        targetMoodBuckets: ['focused_clarity', 'stress_anxiety', 'calm_balanced', 'neutral_unknown'],
+        moodTags: ['meditation', 'sound', 'clarity', 'focus', 'minimal', tagLower],
+        artwork: { type: 'local', key: 'healing-vibes' },
+        accentColor: '#326F8C',
+      };
   }
-
-  if (categoryId === 'nature-therapy') {
-    return {
-      category: 'sound',
-      targetMoodBuckets: ['stress_anxiety', 'tired_low_energy', 'sad_low', 'calm_balanced', 'neutral_unknown'],
-      moodTags: ['sound', 'calm', 'sleep', 'tired', 'stress', 'anxious', 'restoration', tagLower],
-      artwork: { type: 'local', key: 'nature-therapy' },
-      accentColor: '#1E4D43',
-    };
-  }
-
-  // ancient-music
-  return {
-    category: 'sound',
-    targetMoodBuckets: ['sad_low', 'calm_balanced', 'happy_grateful', 'tired_low_energy'],
-    moodTags: ['sound', 'calm', 'spiritual', 'sad', 'gentle', tagLower],
-    artwork: { type: 'local', key: 'ancient-music' },
-    accentColor: '#5A3A6E',
-  };
 }
 
 function mapEventToExperience(event: EventDocument, now: Date): CatalogExperience | null {

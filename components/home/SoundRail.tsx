@@ -1,20 +1,45 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ImageSourcePropType } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ChevronRight, Play } from 'lucide-react-native';
-import { soundHealingCategories } from '../../constants/soundHealingData';
-import { theme } from '../../constants/theme';
 import { router } from 'expo-router';
+import { theme } from '../../constants/theme';
+import {
+  attachSoundCatalogueAutoRefresh,
+  getInitialSoundCatalogue,
+  SoundCatalogueSnapshot,
+  soundHealingService,
+} from '../../services/soundHealingService';
 
 export default function SoundRail() {
+  const [snapshot, setSnapshot] = useState<SoundCatalogueSnapshot>(() => getInitialSoundCatalogue());
+
+  useEffect(() => {
+    let mounted = true;
+    const detach = attachSoundCatalogueAutoRefresh((next) => {
+      if (mounted) setSnapshot(next);
+    });
+    soundHealingService.loadCachedCatalogue().then((cached) => {
+      if (mounted) setSnapshot(cached);
+      return soundHealingService.refreshCatalogue();
+    }).then((fresh) => {
+      if (mounted && fresh) setSnapshot(fresh);
+    }).catch(() => {});
+
+    return () => {
+      mounted = false;
+      detach();
+    };
+  }, []);
+
   return (
     <Animated.View entering={FadeInDown.duration(500).delay(500)} style={styles.container}>
       {/* Section Header */}
       <View style={styles.header}>
         <View style={styles.headerTextContainer}>
           <Text style={styles.title}>Sound Healing</Text>
-          <Text style={styles.subtitle}>Frequencies tuned to your state</Text>
+          <Text style={styles.subtitle}>Seven curated playlists for calm and focus</Text>
         </View>
         <Pressable style={styles.viewAllBtn} onPress={() => router.push('/(tabs)/sound-healing' as any)}>
           <Text style={styles.viewAllText}>View All</Text>
@@ -22,13 +47,14 @@ export default function SoundRail() {
         </Pressable>
       </View>
 
-      <ScrollView 
-        horizontal 
+      <ScrollView
+        horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {soundHealingCategories.map((cat, i) => {
+        {snapshot.categories.map((cat, i) => {
           const isRecommended = i === 0;
+          const trackLabel = cat.trackCount === 1 ? '1 track' : `${cat.trackCount} tracks`;
           return (
             <Pressable
               key={cat.id}
@@ -36,21 +62,28 @@ export default function SoundRail() {
               onPress={() => router.push(`/sound-healing/category/${cat.id}` as any)}
             >
               <View style={[styles.cardContainer, isRecommended && styles.recommendedBorder]}>
-                {cat.coverImage ? (
-                  <Image 
-                    source={cat.coverImage as ImageSourcePropType} 
-                    style={styles.coverImage} 
+                {cat.coverImageUrl ? (
+                  <Image
+                    source={{ uri: cat.coverImageUrl }}
+                    style={styles.coverImage}
                     contentFit="cover"
-                    transition={500}
+                    transition={400}
+                  />
+                ) : cat.coverImage ? (
+                  <Image
+                    source={cat.coverImage as ImageSourcePropType}
+                    style={styles.coverImage}
+                    contentFit="cover"
+                    transition={400}
                   />
                 ) : (
-                  <View style={[styles.cardBackground, { backgroundColor: ['#2F2942', '#2A1B38', '#1A233A', '#3A203F'][i % 4] }]} />
+                  <View style={[styles.cardBackground, { backgroundColor: cat.colors[0] }]} />
                 )}
                 <View style={styles.gradientOverlay} />
-                
+
                 {isRecommended && (
                   <View style={styles.forYouPill}>
-                    <Text style={styles.forYouText}>FOR YOU</Text>
+                    <Text style={styles.forYouText}>FEATURED</Text>
                   </View>
                 )}
 
@@ -58,11 +91,10 @@ export default function SoundRail() {
                   <Play size={14} color="#FFFFFF" fill="#FFFFFF" />
                 </View>
 
-                {/* Content */}
                 <View style={styles.cardContent}>
-                  <Text style={styles.cardTitle} numberOfLines={1}>{cat.title}</Text>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{cat.sanskritTitle}</Text>
                   <Text style={styles.cardSubtitle} numberOfLines={1}>
-                    {cat.trackCount} tracks · {cat.moodTag}
+                    {cat.subtitle} · {trackLabel}
                   </Text>
                 </View>
               </View>
@@ -122,16 +154,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    width: 156,
+    width: 172,
   },
   cardContainer: {
-    width: 156,
-    height: 112,
+    width: 172,
+    height: 118,
     borderRadius: 16,
     overflow: 'hidden',
     position: 'relative',
     justifyContent: 'flex-end',
-    padding: 10,
+    padding: 12,
   },
   cardBackground: {
     ...StyleSheet.absoluteFillObject,
@@ -142,7 +174,7 @@ const styles = StyleSheet.create({
   },
   gradientOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.48)',
   },
   recommendedBorder: {
     borderWidth: 1,
@@ -168,12 +200,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.22)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.6)',
+    borderColor: 'rgba(255,255,255,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -182,7 +214,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: theme.typography.display,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
     marginBottom: 2,
@@ -190,6 +222,6 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontFamily: theme.typography.body,
     fontSize: 10,
-    color: 'rgba(255,255,255,0.8)',
-  }
+    color: 'rgba(255,255,255,0.85)',
+  },
 });

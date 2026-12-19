@@ -42,20 +42,18 @@ export function createConversation(mentorId: string): ConversationSession {
 }
 
 /**
- * Save a conversation session to local storage.
+ * Save a conversation session to local storage (device-only, never uploaded to Firestore).
  */
 export async function saveConversation(session: ConversationSession): Promise<void> {
   try {
     session.lastActiveAt = Date.now();
 
-    // Save the full conversation
     const key = `${getConvPrefix()}${session.id}`;
     await AsyncStorage.setItem(key, JSON.stringify(session));
 
-    // Update the index
     await updateConversationIndex(session);
-  } catch (error) {
-    console.error('[ConversationHistory] Error saving conversation:', error);
+  } catch {
+    // Do not log message contents
   }
 }
 
@@ -118,12 +116,36 @@ export async function deleteConversation(conversationId: string): Promise<void> 
     const key = `${getConvPrefix()}${conversationId}`;
     await AsyncStorage.removeItem(key);
 
-    // Update index
     const index = await loadConversationIndex();
     index.sessions = index.sessions.filter(s => s.id !== conversationId);
     await saveConversationIndex(index);
-  } catch (error) {
-    console.error('[ConversationHistory] Error deleting conversation:', error);
+  } catch {
+    // Fail gracefully without exposing message contents
+  }
+}
+
+/**
+ * Clear all locally stored conversations (optionally scoped to a mentorId).
+ */
+export async function clearAllConversations(mentorId?: string): Promise<void> {
+  try {
+    const index = await loadConversationIndex();
+    const toDelete = mentorId
+      ? index.sessions.filter(s => s.mentorId === mentorId)
+      : index.sessions;
+
+    for (const item of toDelete) {
+      await AsyncStorage.removeItem(`${getConvPrefix()}${item.id}`);
+    }
+
+    if (mentorId) {
+      index.sessions = index.sessions.filter(s => s.mentorId !== mentorId);
+      await saveConversationIndex(index);
+    } else {
+      await AsyncStorage.removeItem(getConvIndexKey());
+    }
+  } catch {
+    // Fail gracefully without exposing message contents
   }
 }
 

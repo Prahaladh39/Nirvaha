@@ -24,6 +24,19 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
+    function isValidSoundHealingAudio() {
+      return request.resource != null
+        && request.resource.contentType.matches('audio/(mpeg|mp3|ogg|mp4|x-m4a|wav)')
+        && request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    // Sound Healing curated playlist audio (remote streaming only; admin-only writes)
+    match /sound_healing/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidSoundHealingAudio();
+      allow delete: if isAdmin();
+    }
+
     // Deny everything else by default
     match /{allPaths=**} {
       allow read, write: if false;

@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { RecommendationProvider } from '../contexts/RecommendationContext';
 import { EngagementProvider } from '../contexts/EngagementContext';
 import ConsentGate from '../components/auth/ConsentGate';
+import FloatingLotusChat from '../components/chat/FloatingLotusChat';
 import { initializePushNotifications } from '../services/pushNotifications';
 
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -66,6 +67,7 @@ function RootLayoutNav() {
           <Stack.Screen name="temple-of-balance" options={{ headerShown: false }} />
         </Stack>
       </ConsentGate>
+      <FloatingLotusChat />
       <StatusBar style="light" />
       <Toast />
     </>

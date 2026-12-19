@@ -1,3 +1,10 @@
+import { SoundArtworkKey, SoundPlaylistId, SoundPlaylistMetadata, SoundTrackRecord } from '../types/soundHealing';
+
+/**
+ * Runtime SoundTrack shape consumed by Sound Healing screens & SoundPlayer.
+ * Audio is always streamed remotely from Firebase Storage (`audioUrl`);
+ * no bundled Sound Healing MP3 assets are referenced here.
+ */
 export interface SoundTrack {
   id: string;
   title: string;
@@ -5,22 +12,37 @@ export interface SoundTrack {
   moodTag: string;
   icon: string;
   duration: string;
-  category?: string;
-  source?: number;
+  durationSeconds?: number;
+  category?: SoundPlaylistId | string;
+  playlistId?: SoundPlaylistId;
+  audioUrl?: string;
+  storagePath?: string;
+  format?: string;
+  fileSizeBytes?: number;
+  trackOrder?: number;
   loop?: boolean;
   coverImage?: string;
   artist?: string;
+  sourceUrl?: string;
+  licenseType?: string;
+  attribution?: string;
+  publicationStatus?: 'published' | 'draft' | 'archived';
 }
 
 export interface SoundCategory {
-  id: string;
+  id: SoundPlaylistId;
   title: string;
+  sanskritTitle: string;
+  subtitle: string;
   description: string;
+  themeNote: string;
   moodTag: string;
   icon: string;
   trackCount: number;
   colors: [string, string];
+  artworkKey: SoundArtworkKey;
   coverImage?: number;
+  coverImageUrl?: string | null;
 }
 
 export interface SoundRecommendation {
@@ -46,191 +68,212 @@ export interface JourneySession extends SoundTrack {
   day: number;
 }
 
-// ─────────────────────────────────────────────
-// Sound Healing Categories (3 categories)
-// ─────────────────────────────────────────────
-
-export const soundHealingCategories: SoundCategory[] = [
-  {
-    id: 'healing-vibes',
-    title: 'Healing Vibes',
-    description: 'Binaural beats and meditative frequencies for deep mental calm.',
-    moodTag: 'Meditation & Focus',
-    icon: '🧘',
-    trackCount: 3,
-    colors: ['#273A57', '#151A2D'],
-    coverImage: require('../assets/images/sound-healing/healing-vibes.png'),
-  },
-  {
-    id: 'ancient-music',
-    title: 'Ancient Music',
-    description: 'Sacred chants, classical ragas, and ancient flute melodies.',
-    moodTag: 'Spiritual Heritage',
-    icon: '🕉️',
-    trackCount: 3,
-    colors: ['#4A2E5D', '#201327'],
-    coverImage: require('../assets/images/sound-healing/ancient-music.png'),
-  },
-  {
-    id: 'nature-therapy',
-    title: 'Nature Therapy',
-    description: 'Ocean waves, flowing rivers, and gentle waterfalls for restoration.',
-    moodTag: 'Deep Relaxation',
-    icon: '🌿',
-    trackCount: 3,
-    colors: ['#1E4D43', '#102822'],
-    coverImage: require('../assets/images/sound-healing/nature-therapy.png'),
-  },
-];
-
-// ─────────────────────────────────────────────
-// Tracks per category (3 tracks each - All set to loop: true)
-// ─────────────────────────────────────────────
-
-export const categoryTracks: Record<string, SoundTrack[]> = {
-  'healing-vibes': [
-    {
-      id: 'natures-eye-meditation',
-      title: "Nature's Eye Meditation",
-      description: 'Peaceful binaural meditation for clarity and inner calm.',
-      moodTag: 'Meditation',
-      icon: '🧘',
-      duration: '1:30',
-      category: 'healing-vibes',
-      artist: "Nature's Eye",
-      loop: true,
-      source: require('../assets/audio/natureseye-blue-sky-binaural-meditation-191542.mp3'),
-    },
-    {
-      id: '30-sec-binaural-drift',
-      title: '30-Second Binaural Drift',
-      description: 'A quick binaural micro-session for instant grounding.',
-      moodTag: 'Focus',
-      icon: '🎧',
-      duration: '1:30',
-      category: 'healing-vibes',
-      artist: 'Kaazoom',
-      loop: true,
-      source: require('../assets/audio/kaazoom-drifting-away-30-sec-edit-binaural-beats-409305.mp3'),
-    },
-    {
-      id: 'pure-binaural-brain-waves',
-      title: 'Pure Binaural Brain Waves',
-      description: '13 Hz SMR binaural beats layered with gentle rain.',
-      moodTag: 'Brain Sync',
-      icon: '〰️',
-      duration: '1:30',
-      category: 'healing-vibes',
-      artist: 'Pure Binaural',
-      loop: true,
-      source: require('../assets/audio/purebinaural-purebinaural-13-hz-smr-binaural-beats-with-rain-457285.mp3'),
-    },
-  ],
-  'ancient-music': [
-    {
-      id: 'ancient-spirit-echoes',
-      title: 'Ancient Spirit Echoes',
-      description: 'Sacred Om chanting for deep grounding and spiritual balance.',
-      moodTag: 'Chanting',
-      icon: '🕉️',
-      duration: '1:30',
-      category: 'ancient-music',
-      artist: 'Ribhav Agrawal',
-      loop: true,
-      source: require('../assets/audio/ribhavagrawal-ancient-spirit-echoes-om-chanting-234045.mp3'),
-    },
-    {
-      id: 'healing-waters-flute',
-      title: 'Healing Waters Flute',
-      description: 'Ancient flute melodies blended with flowing water ambience.',
-      moodTag: 'Calm',
-      icon: '🪈',
-      duration: '1:30',
-      category: 'ancient-music',
-      artist: 'Aniklo',
-      loop: true,
-      source: require('../assets/audio/aniklo-healing-waters-and-ancient-flute-555172.mp3'),
-    },
-    {
-      id: 'indian-classical-raga',
-      title: 'Indian Classical Raga',
-      description: 'Traditional raga composition for contemplation and rest.',
-      moodTag: 'Classical',
-      icon: '🎵',
-      duration: '1:30',
-      category: 'ancient-music',
-      artist: 'Alex Morgan',
-      loop: true,
-      source: require('../assets/audio/alex-morgan-indian-classical-raga-537491.mp3'),
-    },
-  ],
-  'nature-therapy': [
-    {
-      id: 'ocean-waves',
-      title: 'Ocean Waves',
-      description: 'Rhythmic ocean waves for deep relaxation and sleep.',
-      moodTag: 'Sleep',
-      icon: '🌊',
-      duration: '1:30',
-      category: 'nature-therapy',
-      artist: 'Chosic',
-      loop: true,
-      source: require('../assets/audio/ocean-waves-sounds(chosic.com).mp3'),
-    },
-    {
-      id: 'whispering-waters',
-      title: 'Whispering Waters',
-      description: 'Gentle water echoes for unwinding and mental clarity.',
-      moodTag: 'Calm',
-      icon: '💧',
-      duration: '1:30',
-      category: 'nature-therapy',
-      artist: 'StockTune',
-      loop: true,
-      source: require('../assets/audio/StockTune-Whispering Waters Echo_1785847730.mp3'),
-    },
-    {
-      id: 'soft-waterfall',
-      title: 'Soft Waterfall',
-      description: 'Ambient chill music layered with natural waterfall sounds.',
-      moodTag: 'Restoration',
-      icon: '🏞️',
-      duration: '1:30',
-      category: 'nature-therapy',
-      artist: 'Juliush',
-      loop: true,
-      source: require('../assets/audio/juliush-soft-waterfall-ambient-chill-music-and-nature-sounds-3627.mp3'),
-    },
-  ],
+/**
+ * Preserved artwork PNG references already used across Nirvaha Home & Sound Healing.
+ * No bundled audio files are referenced here.
+ */
+export const SOUND_ARTWORK_ASSETS: Record<SoundArtworkKey, number> = {
+  'healing-vibes': require('../assets/images/sound-healing/healing-vibes.png'),
+  'ancient-music': require('../assets/images/sound-healing/ancient-music.png'),
+  'nature-therapy': require('../assets/images/sound-healing/nature-therapy.png'),
 };
 
-// ─────────────────────────────────────────────
-// All tracks combined (flat list for the main screen & player)
-// ─────────────────────────────────────────────
-
-export const localSoundTracks: SoundTrack[] = [
-  ...categoryTracks['healing-vibes'],
-  ...categoryTracks['ancient-music'],
-  ...categoryTracks['nature-therapy'],
+export const VALID_SOUND_PLAYLIST_IDS: SoundPlaylistId[] = [
+  'chittodvega',
+  'vishada',
+  'anavasthitatva',
+  'ati_jagaran',
+  'krodha_prakopa',
+  'samskara_udbodhana',
+  'indriya_pratighata',
 ];
 
-// ─────────────────────────────────────────────
-// Recommendations (kept for feature compatibility)
-// ─────────────────────────────────────────────
+/**
+ * Canonical seven Sound Healing playlists with neutral, non-medical relaxation copy.
+ * These metadata entries ensure all seven playlist names, subtitles, and descriptions
+ * remain visible offline even before the first Firestore sync.
+ */
+export const DEFAULT_SOUND_PLAYLISTS: SoundPlaylistMetadata[] = [
+  {
+    id: 'chittodvega',
+    sanskritTitle: 'Chittodvega',
+    subtitle: 'Calm & Stillness',
+    description: 'Gentle ambient textures, soft rain, and flowing water curated for a calmer listening experience during busy moments.',
+    themeNote: 'For restlessness, racing thoughts, and overstimulation',
+    icon: '🌊',
+    colors: ['#183A33', '#0D1E1A'],
+    artworkKey: 'nature-therapy',
+    coverImageUrl: null,
+    order: 1,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+  {
+    id: 'vishada',
+    sanskritTitle: 'Vishada',
+    subtitle: 'Warmth & Renewal',
+    description: 'Warm acoustic melodies, gentle flute, and morning sounds designed for quiet reflection and gentle renewal.',
+    themeNote: 'For emotional heaviness and low-energy periods',
+    icon: '🌅',
+    colors: ['#4A3520', '#1E150C'],
+    artworkKey: 'ancient-music',
+    coverImageUrl: null,
+    order: 2,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+  {
+    id: 'anavasthitatva',
+    sanskritTitle: 'Anavasthitatva',
+    subtitle: 'Grounding & Stability',
+    description: 'Earthy percussion, deep ambient drones, and steady rhythms intended to support a grounded, present mood.',
+    themeNote: 'For feeling distracted, disconnected, or unsettled',
+    icon: '🌿',
+    colors: ['#2E3B25', '#151B11'],
+    artworkKey: 'ancient-music',
+    coverImageUrl: null,
+    order: 3,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+  {
+    id: 'ati_jagaran',
+    sanskritTitle: 'Ati-Jagaran',
+    subtitle: 'Deep Rest',
+    description: 'Soft ocean waves, brown noise, and gentle nighttime ambience curated for winding down and evening relaxation.',
+    themeNote: 'For evening wind-down and nighttime relaxation',
+    icon: '🌙',
+    colors: ['#1A233A', '#0C101C'],
+    artworkKey: 'healing-vibes',
+    coverImageUrl: null,
+    order: 4,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+  {
+    id: 'krodha_prakopa',
+    sanskritTitle: 'Krodha Prakopa',
+    subtitle: 'Cooling & Release',
+    description: 'Soft streams, acoustic santoor, and gentle cooling soundscapes designed for slowing down and releasing tension.',
+    themeNote: 'For frustration, irritability, and intense moments',
+    icon: '🍃',
+    colors: ['#1C3B3D', '#0D1C1E'],
+    artworkKey: 'nature-therapy',
+    coverImageUrl: null,
+    order: 5,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+  {
+    id: 'samskara_udbodhana',
+    sanskritTitle: 'Samskara Udbodhana',
+    subtitle: 'Comfort & Compassion',
+    description: 'Soft singing bowls, warm ambient pads, and slow comforting instrumentals crafted for quiet moments of care.',
+    themeNote: 'For emotional overwhelm and seeking gentle comfort',
+    icon: '🪷',
+    colors: ['#3F263A', '#1B1019'],
+    artworkKey: 'healing-vibes',
+    coverImageUrl: null,
+    order: 6,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+  {
+    id: 'indriya_pratighata',
+    sanskritTitle: 'Indriya Pratighata',
+    subtitle: 'Clarity & Focus',
+    description: 'Spacious chimes, pink noise, and minimalist instrumentals intended to support mindfulness and clear focus.',
+    themeNote: 'For sensory overload, mental fatigue, and quiet focus',
+    icon: '🔔',
+    colors: ['#263A42', '#101A1F'],
+    artworkKey: 'healing-vibes',
+    coverImageUrl: null,
+    order: 7,
+    trackIds: [],
+    publicationStatus: 'published',
+  },
+];
+
+export function formatTrackDuration(durationSeconds?: number): string {
+  if (!durationSeconds || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return '0:00';
+  }
+  const rounded = Math.round(durationSeconds);
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+export function playlistMetadataToCategory(
+  playlist: SoundPlaylistMetadata,
+  trackCount: number
+): SoundCategory {
+  const artworkKey: SoundArtworkKey =
+    playlist.artworkKey && SOUND_ARTWORK_ASSETS[playlist.artworkKey]
+      ? playlist.artworkKey
+      : 'healing-vibes';
+  return {
+    id: playlist.id,
+    title: playlist.sanskritTitle,
+    sanskritTitle: playlist.sanskritTitle,
+    subtitle: playlist.subtitle,
+    description: playlist.description,
+    themeNote: playlist.themeNote,
+    moodTag: playlist.subtitle,
+    icon: playlist.icon,
+    trackCount,
+    colors: playlist.colors,
+    artworkKey,
+    coverImage: SOUND_ARTWORK_ASSETS[artworkKey],
+    coverImageUrl: playlist.coverImageUrl ?? null,
+  };
+}
+
+export function trackRecordToSoundTrack(record: SoundTrackRecord): SoundTrack {
+  return {
+    id: record.id,
+    title: record.title,
+    description: record.description,
+    moodTag: record.moodTag,
+    icon: record.icon || '🎵',
+    duration: record.durationLabel || formatTrackDuration(record.durationSeconds),
+    durationSeconds: record.durationSeconds,
+    category: record.playlistId,
+    playlistId: record.playlistId,
+    audioUrl: record.audioUrl,
+    storagePath: record.storagePath,
+    format: record.format,
+    fileSizeBytes: record.fileSizeBytes,
+    trackOrder: record.trackOrder,
+    loop: true,
+    artist: record.artist,
+    sourceUrl: record.sourceUrl,
+    licenseType: record.licenseType,
+    attribution: record.attribution,
+    publicationStatus: record.publicationStatus,
+  };
+}
+
+/**
+ * Default synchronous exports (metadata only, zero bundled MP3 references).
+ * Live track lists are loaded dynamically from Firestore and cached locally via soundHealingService.
+ */
+export const soundHealingCategories: SoundCategory[] = DEFAULT_SOUND_PLAYLISTS.map((p) =>
+  playlistMetadataToCategory(p, p.trackIds.length)
+);
+
+export const categoryTracks: Record<string, SoundTrack[]> = Object.fromEntries(
+  VALID_SOUND_PLAYLIST_IDS.map((id) => [id, []])
+);
+
+export const localSoundTracks: SoundTrack[] = [];
 
 export const recommendations: SoundRecommendation[] = [
-  { id: 'calm-reset', label: 'Calm Reset', mood: 'Calm', duration: '5 min', icon: '🌿' },
-  { id: 'deep-focus', label: 'Deep Focus', mood: 'Focused', duration: '6 min', icon: '🎧' },
-  { id: 'sleep-ease', label: 'Sleep Ease', mood: 'Rest', duration: '5 min', icon: '🌙' },
+  { id: 'calm-reset', label: 'Calm Reset', mood: 'Calm & Stillness', duration: '5 min', icon: '🌊' },
+  { id: 'deep-focus', label: 'Clear Focus', mood: 'Clarity & Focus', duration: '6 min', icon: '🔔' },
+  { id: 'sleep-ease', label: 'Evening Rest', mood: 'Deep Rest', duration: '5 min', icon: '🌙' },
 ];
 
-// ─────────────────────────────────────────────
-// Wellness Packages & Journey Sessions (kept for feature compatibility)
-// ─────────────────────────────────────────────
-
 export const wellnessPackages: WellnessPackage[] = [];
-
 export const journeySessions: Record<string, JourneySession[]> = {};
-
-// Legacy exports kept for backward compatibility
 export const sampleTracks: SoundTrack[] = [];

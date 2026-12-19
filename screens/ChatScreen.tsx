@@ -1,12 +1,25 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { ArrowLeft, Send, Sparkles } from "lucide-react-native";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  History,
+  MessageSquarePlus,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from "lucide-react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,26 +28,78 @@ import {
 import ScreenContainer from "../components/ui/ScreenContainer";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { CompanionManager } from "../services/companion/CompanionManager";
-import { ConversationMessage } from "../services/companion/types";
+import {
+  ConversationListItem,
+  ConversationMessage,
+  SuggestedDestination,
+} from "../services/companion/types";
 import { theme } from "../constants/theme";
 
-const NIRVAHA_MENTOR_ID = 'nirvaha';
+const NIRVAHA_MENTOR_ID = "nirvaha";
+
+const ALLOWED_NIRVAHA_ROUTES = new Set<string>([
+  "/(tabs)/sound-healing",
+  "/breathe",
+  "/yoga",
+  "/events",
+  "/(tabs)/bookings",
+  "/(tabs)/journal",
+  "/collection",
+  "/profile",
+  "/(tabs)/wellness",
+]);
 
 const INTRO_MESSAGE: ConversationMessage = {
-  id: 'intro',
-  role: 'assistant',
-  content: "Hey, I'm here. Tell me what's been sitting on your mind.",
+  id: "intro",
+  role: "assistant",
+  content:
+    "Welcome to Nirvaha Chat. I'm here to help with yoga, meditation, breathing, wellbeing routines, and finding your way around Nirvaha.",
   timestamp: Date.now(),
 };
 
 export default function ChatScreen() {
   const listRef = useRef<FlatList<ConversationMessage>>(null);
+  const inFlightRef = useRef(false);
+
   const [messages, setMessages] = useState<ConversationMessage[]>([INTRO_MESSAGE]);
+  const [activeConversationId, setActiveConversationId] = useState<string | undefined>(undefined);
+  const [historyList, setHistoryList] = useState<ConversationListItem[]>([]);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [initializing, setInitializing] = useState(true);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const [lengthPreference, setLengthPreference] = useState<"short" | "normal">("short");
 
-  const canSend = inputText.trim().length > 0 && !loading;
+  const canSend = inputText.trim().length > 0 && !loading && !inFlightRef.current;
+
+  const refreshHistoryList = useCallback(async () => {
+    const items = await CompanionManager.getConversationHistory(NIRVAHA_MENTOR_ID);
+    setHistoryList(items);
+  }, []);
+
+  // Load persisted device-only conversation on mount
+  useEffect(() => {
+    let mounted = true;
+    const init = async () => {
+      try {
+        const session = await CompanionManager.getOrCreateSession(NIRVAHA_MENTOR_ID);
+        if (!mounted) return;
+        setActiveConversationId(session.id);
+        setMessages(session.messages.length > 0 ? session.messages : [INTRO_MESSAGE]);
+        await refreshHistoryList();
+      } catch {
+        if (mounted) setMessages([INTRO_MESSAGE]);
+      } finally {
+        if (mounted) setInitializing(false);
+      }
+    };
+    init();
+    return () => {
+      mounted = false;
+    };
+  }, [refreshHistoryList]);
 
   const toggleLengthPreference = () => {
     setLengthPreference((prev) => (prev === "short" ? "normal" : "short"));
@@ -48,11 +113,13 @@ export default function ChatScreen() {
     });
   }, []);
 
-  const handleSend = async () => {
-    const trimmed = inputText.trim();
-    if (!trimmed || loading) return;
+  const submitPrompt = async (promptText: string) => {
+    const trimmed = promptText.trim();
+    if (!trimmed || loading || inFlightRef.current) return;
 
-    // Optimistic UI update
+    inFlightRef.current = true;
+    setLastFailedPrompt(null);
+
     const userMessage: ConversationMessage = {
       id: `user_${Date.now()}`,
       role: "user",
@@ -66,10 +133,14 @@ export default function ChatScreen() {
     scrollToEnd();
 
     try {
-      const response = await CompanionManager.sendMessage(
-        NIRVAHA_MENTOR_ID,
-        trimmed,
-        { lengthPreference },
+      const response = await CompanionManager.sendMessage(NIRVAHA_MENTOR_ID, trimmed, {
+        lengthPreference,
+        conversationId: activeConversationId,
+      });
+
+      setActiveConversationId(response.conversationId);
+      const validSuggestions = (response.suggestions || []).filter((s) =>
+        ALLOWED_NIRVAHA_ROUTES.has(s.pathname)
       );
 
       const modelMessage: ConversationMessage = {
@@ -77,24 +148,87 @@ export default function ChatScreen() {
         role: "assistant",
         content: response.message,
         timestamp: Date.now(),
+        suggestions: validSuggestions,
       };
 
       setMessages((current) => [...current, modelMessage]);
-    } catch (error) {
-      console.error("Chat send error:", error);
+      refreshHistoryList().catch(() => {});
+    } catch {
+      setLastFailedPrompt(trimmed);
       setMessages((current) => [
         ...current,
         {
           id: `error_${Date.now()}`,
           role: "assistant",
-          content: "There was a little static there. Send it again, slowly.",
+          content:
+            "I couldn't reach Nirvaha Chat right now. Please check your connection and tap Retry.",
           timestamp: Date.now(),
         },
       ]);
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
       scrollToEnd();
     }
+  };
+
+  const handleSend = () => submitPrompt(inputText);
+
+  const handleStartNewConversation = async () => {
+    const session = await CompanionManager.startConversation(NIRVAHA_MENTOR_ID);
+    setActiveConversationId(session.id);
+    setMessages(session.messages.length > 0 ? session.messages : [INTRO_MESSAGE]);
+    setLastFailedPrompt(null);
+    setHistoryModalOpen(false);
+    await refreshHistoryList();
+  };
+
+  const handleSelectConversation = async (convId: string) => {
+    const loaded = await CompanionManager.loadFullConversation(convId);
+    if (loaded) {
+      setActiveConversationId(loaded.id);
+      setMessages(loaded.messages.length > 0 ? loaded.messages : [INTRO_MESSAGE]);
+      setLastFailedPrompt(null);
+    }
+    setHistoryModalOpen(false);
+  };
+
+  const handleDeleteConversation = async (convId: string) => {
+    await CompanionManager.deleteConversation(NIRVAHA_MENTOR_ID, convId);
+    if (activeConversationId === convId) {
+      const nextSession = await CompanionManager.startConversation(NIRVAHA_MENTOR_ID);
+      setActiveConversationId(nextSession.id);
+      setMessages(nextSession.messages);
+    }
+    await refreshHistoryList();
+  };
+
+  const handleClearAllHistory = () => {
+    Alert.alert(
+      "Clear Chat History",
+      "This will permanently delete all Nirvaha Chat conversations stored on this device. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear All",
+          style: "destructive",
+          onPress: async () => {
+            await CompanionManager.clearAllHistory(NIRVAHA_MENTOR_ID);
+            const fresh = await CompanionManager.startConversation(NIRVAHA_MENTOR_ID);
+            setActiveConversationId(fresh.id);
+            setMessages(fresh.messages);
+            setLastFailedPrompt(null);
+            setHistoryModalOpen(false);
+            await refreshHistoryList();
+          },
+        },
+      ]
+    );
+  };
+
+  const handleNavigateSuggestion = (dest: SuggestedDestination) => {
+    if (!ALLOWED_NIRVAHA_ROUTES.has(dest.pathname)) return;
+    router.push(dest.pathname as any);
   };
 
   const renderMessage = ({
@@ -105,6 +239,9 @@ export default function ChatScreen() {
     index: number;
   }) => {
     const isUser = item.role === "user";
+    const suggestions = (item.suggestions || []).filter((s) =>
+      ALLOWED_NIRVAHA_ROUTES.has(s.pathname)
+    );
 
     return (
       <Animated.View
@@ -116,20 +253,42 @@ export default function ChatScreen() {
             <Sparkles size={14} color={theme.colors.gold} />
           </View>
         )}
-        <View
-          style={[
-            styles.bubble,
-            isUser ? styles.userBubble : styles.modelBubble,
-          ]}
-        >
-          <Text
+        <View style={styles.bubbleColumn}>
+          <View
             style={[
-              styles.messageText,
-              isUser ? styles.userText : styles.modelText,
+              styles.bubble,
+              isUser ? styles.userBubble : styles.modelBubble,
             ]}
           >
-            {item.content}
-          </Text>
+            <Text
+              style={[
+                styles.messageText,
+                isUser ? styles.userText : styles.modelText,
+              ]}
+            >
+              {item.content}
+            </Text>
+          </View>
+
+          {!isUser && suggestions.length > 0 && (
+            <View style={styles.suggestionsRow}>
+              {suggestions.map((dest) => (
+                <Pressable
+                  key={dest.id}
+                  style={({ pressed }) => [
+                    styles.suggestionChip,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => handleNavigateSuggestion(dest)}
+                  accessibilityRole="button"
+                  accessibilityLabel={dest.label}
+                >
+                  <Text style={styles.suggestionChipText}>{dest.label}</Text>
+                  <ArrowUpRight size={13} color={theme.colors.healingGreenLight} />
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       </Animated.View>
     );
@@ -152,27 +311,58 @@ export default function ChatScreen() {
         </>
       }
     >
+      {/* Header */}
+      <View style={styles.header}>
+        <Pressable
+          style={styles.iconBtn}
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <ArrowLeft size={18} color="#FFFFFF" />
+        </Pressable>
 
-        <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <ArrowLeft size={18} color="#FFFFFF" />
-          </Pressable>
-          <View style={styles.headerCenter}>
-            <Text style={styles.title}>Nirvaha Chat</Text>
-            <Text style={styles.subtitle}>
-              A quiet space to say it honestly
-            </Text>
-          </View>
+        <View style={styles.headerCenter}>
+          <Text style={styles.title}>Nirvaha Chat</Text>
+          <Text style={styles.subtitle}>Wellbeing & Nirvaha guide</Text>
+        </View>
+
+        <View style={styles.headerActions}>
           <Pressable
             style={styles.toggleButton}
             onPress={toggleLengthPreference}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle response length"
           >
             <Text style={styles.toggleButtonText}>
               {lengthPreference === "short" ? "Short" : "Normal"}
             </Text>
           </Pressable>
-        </View>
 
+          <Pressable
+            style={styles.iconBtn}
+            onPress={() => setHistoryModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Chat history and clear options"
+          >
+            <History size={17} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Local-Only Privacy Notice */}
+      <View style={styles.privacyBanner}>
+        <ShieldCheck size={13} color={theme.colors.healingGreenLight} />
+        <Text style={styles.privacyText}>
+          Chat history is stored locally on this device only.
+        </Text>
+      </View>
+
+      {initializing ? (
+        <View style={styles.loadingState}>
+          <ActivityIndicator size="small" color={theme.colors.gold} />
+        </View>
+      ) : (
         <FlatList
           ref={listRef}
           data={chatMessages}
@@ -183,54 +373,141 @@ export default function ChatScreen() {
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={scrollToEnd}
         />
+      )}
 
-        {loading && (
-          <Animated.View
-            entering={FadeInUp.duration(220)}
-            style={styles.typingRow}
-          >
-            <ActivityIndicator size="small" color={theme.colors.gold} />
-            <Text style={styles.typingText}>Nirvaha is thinking...</Text>
-          </Animated.View>
-        )}
-
-        <View style={styles.inputShell}>
-          <TextInput
-            style={styles.input}
-            value={inputText}
-            onChangeText={setInputText}
-            placeholder="Say what's on your mind..."
-            placeholderTextColor="rgba(255,255,255,0.35)"
-            multiline
-            maxLength={1200}
-          />
+      {lastFailedPrompt && !loading && (
+        <View style={styles.retryRow}>
           <Pressable
-            style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
-            onPress={handleSend}
-            disabled={!canSend}
+            style={({ pressed }) => [styles.retryBtn, pressed && styles.pressed]}
+            onPress={() => submitPrompt(lastFailedPrompt)}
           >
-            {loading ? (
-              <ActivityIndicator
-                color={theme.colors.primaryForeground}
-                size="small"
-              />
-            ) : (
-              <Send size={18} color={theme.colors.primaryForeground} />
-            )}
+            <RotateCcw size={13} color="#FFFFFF" />
+            <Text style={styles.retryBtnText}>Retry last message</Text>
           </Pressable>
         </View>
+      )}
+
+      {loading && (
+        <Animated.View
+          entering={FadeInUp.duration(220)}
+          style={styles.typingRow}
+        >
+          <ActivityIndicator size="small" color={theme.colors.gold} />
+          <Text style={styles.typingText}>Nirvaha is reflecting...</Text>
+        </Animated.View>
+      )}
+
+      {/* Input Bar */}
+      <View style={styles.inputShell}>
+        <TextInput
+          style={styles.input}
+          value={inputText}
+          onChangeText={setInputText}
+          placeholder="Ask about yoga, meditation, breathing, or Nirvaha..."
+          placeholderTextColor="rgba(255,255,255,0.35)"
+          multiline
+          maxLength={1200}
+        />
+        <Pressable
+          style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
+          onPress={handleSend}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+        >
+          {loading ? (
+            <ActivityIndicator
+              color={theme.colors.primaryForeground}
+              size="small"
+            />
+          ) : (
+            <Send size={18} color={theme.colors.primaryForeground} />
+          )}
+        </Pressable>
+      </View>
+
+      {/* Local Conversation History Modal */}
+      <Modal
+        visible={historyModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setHistoryModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Device Chat History</Text>
+              <Pressable onPress={() => setHistoryModalOpen(false)}>
+                <Text style={styles.modalClose}>Done</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.modalPrivacyNote}>
+              Saved privately on this device. Never uploaded to cloud history.
+            </Text>
+
+            <View style={styles.modalActionsRow}>
+              <Pressable
+                style={styles.newChatBtn}
+                onPress={handleStartNewConversation}
+              >
+                <MessageSquarePlus size={15} color="#FFFFFF" />
+                <Text style={styles.newChatBtnText}>New Conversation</Text>
+              </Pressable>
+
+              {historyList.length > 0 && (
+                <Pressable
+                  style={styles.clearAllBtn}
+                  onPress={handleClearAllHistory}
+                >
+                  <Trash2 size={15} color="#F87171" />
+                  <Text style={styles.clearAllBtnText}>Clear All</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <ScrollView style={styles.historyScroll}>
+              {historyList.length === 0 ? (
+                <Text style={styles.emptyHistory}>No saved conversations yet.</Text>
+              ) : (
+                historyList.map((item) => (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.historyItem,
+                      item.id === activeConversationId && styles.historyItemActive,
+                    ]}
+                  >
+                    <Pressable
+                      style={styles.historyItemBody}
+                      onPress={() => handleSelectConversation(item.id)}
+                    >
+                      <Text style={styles.historyPreview} numberOfLines={1}>
+                        {item.preview}
+                      </Text>
+                      <Text style={styles.historyMeta}>
+                        {item.messageCount} messages ·{" "}
+                        {new Date(item.lastActiveAt).toLocaleDateString()}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      style={styles.deleteItemBtn}
+                      onPress={() => handleDeleteConversation(item.id)}
+                      accessibilityLabel="Delete conversation"
+                    >
+                      <Trash2 size={15} color="rgba(255,255,255,0.55)" />
+                    </Pressable>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#0A0A0A",
-  },
-  keyboardView: {
-    flex: 1,
-  },
   ambientOrb: {
     position: "absolute",
     borderRadius: 999,
@@ -254,16 +531,17 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 14,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.06)",
+    gap: 8,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
@@ -274,9 +552,14 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
   },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   title: {
     fontFamily: theme.typography.display,
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: "600",
     color: "#FFFFFF",
   },
@@ -284,10 +567,10 @@ const styles = StyleSheet.create({
     fontFamily: theme.typography.body,
     fontSize: 11,
     color: "rgba(255,255,255,0.48)",
-    marginTop: 2,
+    marginTop: 1,
   },
   toggleButton: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 12,
     backgroundColor: "rgba(212,175,55,0.15)",
@@ -296,14 +579,35 @@ const styles = StyleSheet.create({
   },
   toggleButtonText: {
     fontFamily: theme.typography.body,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: theme.colors.gold,
   },
+  privacyBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+    backgroundColor: "rgba(45, 90, 76, 0.18)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255,255,255,0.05)",
+  },
+  privacyText: {
+    fontFamily: theme.typography.body,
+    fontSize: 11,
+    color: "rgba(255,255,255,0.68)",
+  },
+  loadingState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   listContent: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 18,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
     gap: 12,
   },
   messageRow: {
@@ -328,8 +632,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 2,
   },
+  bubbleColumn: {
+    maxWidth: "80%",
+    gap: 6,
+  },
   bubble: {
-    maxWidth: "78%",
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 18,
@@ -353,7 +660,50 @@ const styles = StyleSheet.create({
     color: theme.colors.primaryForeground,
   },
   modelText: {
-    color: "rgba(255,255,255,0.86)",
+    color: "rgba(255,255,255,0.88)",
+  },
+  suggestionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  suggestionChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 14,
+    backgroundColor: "rgba(45, 90, 76, 0.38)",
+    borderWidth: 1,
+    borderColor: "rgba(111, 191, 138, 0.4)",
+  },
+  suggestionChipText: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 12,
+    color: theme.colors.healingGreenLight,
+    fontWeight: "600",
+  },
+  retryRow: {
+    paddingHorizontal: 20,
+    paddingBottom: 6,
+    alignItems: "flex-start",
+  },
+  retryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+  },
+  retryBtnText: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 12,
+    color: "#FFFFFF",
   },
   typingRow: {
     flexDirection: "row",
@@ -401,5 +751,125 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     opacity: 0.45,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: "#0F1713",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    padding: 20,
+    maxHeight: "75%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  modalTitle: {
+    fontFamily: theme.typography.display,
+    fontSize: 20,
+    color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  modalClose: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 14,
+    color: theme.colors.healingGreenLight,
+  },
+  modalPrivacyNote: {
+    fontFamily: theme.typography.body,
+    fontSize: 12,
+    color: "rgba(255,255,255,0.56)",
+    marginBottom: 14,
+  },
+  modalActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 14,
+  },
+  newChatBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: theme.colors.healingGreen,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  newChatBtnText: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 13,
+    color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  clearAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: "rgba(239,68,68,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(239,68,68,0.3)",
+  },
+  clearAllBtnText: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 13,
+    color: "#F87171",
+    fontWeight: "600",
+  },
+  historyScroll: {
+    maxHeight: 320,
+  },
+  emptyHistory: {
+    fontFamily: theme.typography.body,
+    fontSize: 13,
+    color: "rgba(255,255,255,0.5)",
+    textAlign: "center",
+    paddingVertical: 24,
+  },
+  historyItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    marginBottom: 8,
+  },
+  historyItemActive: {
+    borderColor: "rgba(111, 191, 138, 0.45)",
+    backgroundColor: "rgba(45, 90, 76, 0.22)",
+  },
+  historyItemBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  historyPreview: {
+    fontFamily: theme.typography.bodyMedium,
+    fontSize: 13.5,
+    color: "#FFFFFF",
+  },
+  historyMeta: {
+    fontFamily: theme.typography.body,
+    fontSize: 11,
+    color: "rgba(255,255,255,0.5)",
+    marginTop: 2,
+  },
+  deleteItemBtn: {
+    padding: 8,
+  },
+  pressed: {
+    opacity: 0.8,
   },
 });

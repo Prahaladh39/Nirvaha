@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { collectionItems } from '../../../constants/collectionData';
-import { categoryTracks } from '../../../constants/soundHealingData';
 import { EventDocument } from '../../../types/events';
 import {
   CatalogExperience,
@@ -143,9 +142,45 @@ function createInMemoryBackend(options?: { failRemoteReads?: boolean; failRemote
 }
 
 export async function runAllTests() {
+  const sampleSoundTracks = {
+    chittodvega: [
+      {
+        id: 'chittodvega-soft-stream',
+        title: 'Gentle Trickling Stream',
+        description: 'Soft natural stream water for calm listening.',
+        moodTag: 'Water',
+        icon: '💧',
+        duration: '0:31',
+        category: 'chittodvega',
+      },
+    ],
+    indriya_pratighata: [
+      {
+        id: 'indriya-pratighata-koshi-chimes',
+        title: 'Koshi Wind Chimes',
+        description: 'Spacious chime tones supporting calm focus.',
+        moodTag: 'Chimes',
+        icon: '🔔',
+        duration: '1:10',
+        category: 'indriya_pratighata',
+      },
+    ],
+    ati_jagaran: [
+      {
+        id: 'ati-jagaran-ocean-waves',
+        title: 'Shoreline Ocean Waves',
+        description: 'Soft ocean waves curated for winding down.',
+        moodTag: 'Rest',
+        icon: '🌊',
+        duration: '1:30',
+        category: 'ati_jagaran',
+      },
+    ],
+  };
+
   const realCatalog = buildRecommendationCatalog({
     collectionItemsByCategory: collectionItems,
-    soundTracksByCategory: categoryTracks,
+    soundTracksByCategory: sampleSoundTracks,
     events: [makeSampleEvent()],
   });
 
@@ -253,7 +288,7 @@ export async function runAllTests() {
       { contentId: 'collection:yogasutras:ys-2', category: 'yoga', timestamp: yesterday },
       { contentId: 'collection:yogasutras:ys-3', category: 'yoga', timestamp: twoHoursAgo },
       // Simulate recently completed meditation
-      { contentId: 'sound:natures-eye-meditation', category: 'meditation', timestamp: twoHoursAgo },
+      { contentId: 'sound:indriya-pratighata-koshi-chimes', category: 'meditation', timestamp: twoHoursAgo },
     ];
     state.categoryAffinity = {
       yoga: { weight: 14, updatedAt: now.toISOString() },
@@ -264,7 +299,7 @@ export async function runAllTests() {
       currentMood: 'Balance',
       recentMoods: [],
       userState: state,
-      sessionCompletedIds: ['sound:natures-eye-meditation'],
+      sessionCompletedIds: ['sound:indriya-pratighata-koshi-chimes'],
       now,
     });
 
@@ -277,7 +312,7 @@ export async function runAllTests() {
       'Just-completed item should not dominate'
     );
     assert.ok(
-      !res.items.some((r) => r.experience.id === 'sound:natures-eye-meditation'),
+      !res.items.some((r) => r.experience.id === 'sound:indriya-pratighata-koshi-chimes'),
       'Recently completed meditation in same session must not be immediately re-recommended'
     );
   });
