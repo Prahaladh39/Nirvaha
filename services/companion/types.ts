@@ -86,12 +86,20 @@ export interface WisdomPattern {
 
 // ─── Conversation ───────────────────────────────────────────────────
 
+export interface SuggestedDestination {
+  id: string;
+  label: string;
+  pathname: string;
+  description: string;
+}
+
 export interface ConversationMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
   emotionalState?: EmotionalState;
+  suggestions?: SuggestedDestination[];
 }
 
 export interface ConversationSession {
@@ -167,4 +175,5 @@ export interface CompanionResponse {
   emotionalState: EmotionAnalysisResult;
   conversationId: string;
   mentorId: string;
+  suggestions?: SuggestedDestination[];
 }

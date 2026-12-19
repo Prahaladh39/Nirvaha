@@ -37,7 +37,10 @@ import {
   listConversations as listConvos,
   addMessageToConversation,
   getRecentHistory,
+  deleteConversation as deleteStoredConversation,
+  clearAllConversations as clearStoredConversations,
 } from './ConversationHistoryManager';
+import { GroqProvider } from './providers/GroqProvider';
 import { checkSafety, classifySafetyRisk, validateAndModerateResponse, checkPolicyViolations } from './SafetyLayer';
 import { buildPrompt } from './PromptBuilder';
 
@@ -142,16 +145,25 @@ class CompanionManagerClass {
       safetyRisk,
     });
 
-    // 8. Generate AI response
+    // 8. Generate AI response via secure backend Groq proxy
     let responseText: string;
+    let suggestions: CompanionResponse['suggestions'] = [];
     try {
       const provider = getAIProvider();
-      responseText = await provider.generateResponse(promptMessages, {
-        temperature: 0.72,
-        maxTokens: lengthPreference === 'short' ? 200 : 600,
-      });
-    } catch (error) {
-      console.error('[CompanionManager] AI generation error:', error);
+      if (provider instanceof GroqProvider) {
+        const detailed = await provider.generateDetailedResponse(promptMessages, {
+          temperature: 0.65,
+          maxTokens: lengthPreference === 'short' ? 240 : 420,
+        });
+        responseText = detailed.reply;
+        suggestions = detailed.suggestions;
+      } else {
+        responseText = await provider.generateResponse(promptMessages, {
+          temperature: 0.65,
+          maxTokens: lengthPreference === 'short' ? 240 : 420,
+        });
+      }
+    } catch {
       responseText = FALLBACK_RESPONSE;
     }
 
@@ -159,13 +171,13 @@ class CompanionManagerClass {
     responseText = validateAndModerateResponse(responseText, message, mentorId, safetyRisk);
 
     // 9. Save assistant response to conversation
-    const assistantMsg = this.createMessage('assistant', responseText, emotionAnalysis.primary);
+    const assistantMsg = this.createMessage('assistant', responseText, emotionAnalysis.primary, suggestions);
     session = await addMessageToConversation(session, assistantMsg);
     this.activeSessions.set(mentorId, session);
 
     // 10. Update long-term memory (fire-and-forget)
     updateMemoryFromConversation(mentorId, session.messages, emotionAnalysis.primary).catch(
-      err => console.error('[CompanionManager] Memory update error:', err)
+      () => {}
     );
 
     return {
@@ -173,6 +185,7 @@ class CompanionManagerClass {
       emotionalState: emotionAnalysis,
       conversationId: session.id,
       mentorId,
+      suggestions,
     };
   }
 
@@ -214,15 +227,11 @@ class CompanionManagerClass {
       }
     }
 
-    // Try to load the latest conversation for this mentor
+    // Try to load the latest conversation for this mentor (persisted across app restarts)
     const latest = await loadLatestConversation(mentorId);
     if (latest && latest.messages.length > 0) {
-      // Only reuse if the last activity was within the last 30 minutes
-      const thirtyMinutes = 30 * 60 * 1000;
-      if (Date.now() - latest.lastActiveAt < thirtyMinutes) {
-        this.activeSessions.set(mentorId, latest);
-        return latest;
-      }
+      this.activeSessions.set(mentorId, latest);
+      return latest;
     }
 
     // Start fresh
@@ -258,6 +267,25 @@ class CompanionManagerClass {
   }
 
   /**
+   * Delete a specific conversation from device storage.
+   */
+  async deleteConversation(mentorId: string, conversationId: string): Promise<void> {
+    await deleteStoredConversation(conversationId);
+    const active = this.activeSessions.get(mentorId);
+    if (active?.id === conversationId) {
+      this.activeSessions.delete(mentorId);
+    }
+  }
+
+  /**
+   * Clear all local conversation history for a mentor.
+   */
+  async clearAllHistory(mentorId: string): Promise<void> {
+    await clearStoredConversations(mentorId);
+    this.activeSessions.delete(mentorId);
+  }
+
+  /**
    * Clear the active session for a mentor (e.g., when navigating away).
    */
   clearActiveSession(mentorId: string): void {
@@ -277,6 +305,7 @@ class CompanionManagerClass {
     role: 'user' | 'assistant',
     content: string,
     emotionalState?: string,
+    suggestions?: CompanionResponse['suggestions'],
   ): ConversationMessage {
     return {
       id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -284,6 +313,7 @@ class CompanionManagerClass {
       content,
       timestamp: Date.now(),
       emotionalState: emotionalState as any,
+      ...(suggestions && suggestions.length > 0 ? { suggestions } : {}),
     };
   }
 }
