@@ -57,6 +57,36 @@ const INTRO_MESSAGE: ConversationMessage = {
   timestamp: Date.now(),
 };
 
+function getChatErrorMessage(err: any): string {
+  const name = err?.name || "";
+  const status = typeof err?.status === "number" ? err.status : 0;
+  const code = typeof err?.code === "string" ? err.code : "";
+  const rawMessage = typeof err?.message === "string" ? err.message : "";
+
+  if (name === "UnauthenticatedError" || status === 401 || code === "UNAUTHORIZED") {
+    return "Your session expired. Please sign in again to continue chatting.";
+  }
+  if (name === "NetworkError") {
+    return "No internet connection. Please check your network and tap Retry.";
+  }
+  if (name === "TimeoutError" || status === 504 || code === "AI_TIMEOUT") {
+    return "Nirvaha Chat took too long to respond. Please tap Retry.";
+  }
+  if (status === 429 || code === "RATE_LIMITED") {
+    return "Too many messages right now. Please take a breath and try again in a moment.";
+  }
+  if (status === 503 || code === "AI_NOT_CONFIGURED") {
+    return "Nirvaha Chat is temporarily unavailable right now. Please try again later.";
+  }
+  if (name === "EmptyResponseError" || code === "AI_EMPTY_RESPONSE") {
+    return "I received an empty reply. Please tap Retry.";
+  }
+  if (status === 404 && /model/i.test(rawMessage)) {
+    return "Nirvaha Chat model configuration needs attention on the server. Please try again shortly.";
+  }
+  return "Unable to reach Nirvaha Chat right now. Please check your connection and tap Retry.";
+}
+
 export default function ChatScreen() {
   const listRef = useRef<FlatList<ConversationMessage>>(null);
   const inFlightRef = useRef(false);
@@ -113,21 +143,30 @@ export default function ChatScreen() {
     });
   }, []);
 
-  const submitPrompt = async (promptText: string) => {
+  const submitPrompt = async (promptText: string, options?: { isRetry?: boolean }) => {
     const trimmed = promptText.trim();
     if (!trimmed || loading || inFlightRef.current) return;
 
     inFlightRef.current = true;
     setLastFailedPrompt(null);
 
-    const userMessage: ConversationMessage = {
-      id: `user_${Date.now()}`,
-      role: "user",
-      content: trimmed,
-      timestamp: Date.now(),
-    };
+    if (!options?.isRetry) {
+      const userMessage: ConversationMessage = {
+        id: `user_${Date.now()}`,
+        role: "user",
+        content: trimmed,
+        timestamp: Date.now(),
+      };
+      setMessages((current) => [...current, userMessage]);
+    } else {
+      // Remove previous trailing error bubble before retrying
+      setMessages((current) =>
+        current.length > 0 && current[current.length - 1].id.startsWith("error_")
+          ? current.slice(0, -1)
+          : current
+      );
+    }
 
-    setMessages((current) => [...current, userMessage]);
     setInputText("");
     setLoading(true);
     scrollToEnd();
@@ -153,15 +192,14 @@ export default function ChatScreen() {
 
       setMessages((current) => [...current, modelMessage]);
       refreshHistoryList().catch(() => {});
-    } catch {
+    } catch (err: any) {
       setLastFailedPrompt(trimmed);
       setMessages((current) => [
         ...current,
         {
           id: `error_${Date.now()}`,
           role: "assistant",
-          content:
-            "I couldn't reach Nirvaha Chat right now. Please check your connection and tap Retry.",
+          content: getChatErrorMessage(err),
           timestamp: Date.now(),
         },
       ]);
@@ -379,7 +417,7 @@ export default function ChatScreen() {
         <View style={styles.retryRow}>
           <Pressable
             style={({ pressed }) => [styles.retryBtn, pressed && styles.pressed]}
-            onPress={() => submitPrompt(lastFailedPrompt)}
+            onPress={() => submitPrompt(lastFailedPrompt, { isRetry: true })}
           >
             <RotateCcw size={13} color="#FFFFFF" />
             <Text style={styles.retryBtnText}>Retry last message</Text>

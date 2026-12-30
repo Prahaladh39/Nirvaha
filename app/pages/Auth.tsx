@@ -1,103 +1,176 @@
-import { Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
-import { Dimensions, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInLeft, FadeInRight, FadeInUp, FadeOutLeft, FadeOutRight } from 'react-native-reanimated';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Animated, { FadeInRight, FadeInUp, FadeOutLeft } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { ParticleOverlay } from '../../components/ParticleOverlay';
+import {
+  AUTH_COLORS,
+  AUTH_FONTS,
+  authSharedStyles,
+} from '../../components/auth/authDesignTokens';
+import AuthHeader from '../../components/auth/AuthHeader';
 import CreateAccountForm from '../../components/auth/CreateAccountForm';
-
 import SignInForm from '../../components/auth/SignInForm';
 import TrustBar from '../../components/auth/TrustBar';
 import { theme } from '../../constants/theme';
 import o1 from './images/nirvaha-logo.png';
-const { width } = Dimensions.get('window');
 
 export default function AuthPage() {
-  const [activeTab, setActiveTab] = useState<'signin' | 'create'>('signin');
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [activeTab, setActiveTab] = useState<'signin' | 'create'>(
+    params.tab === 'create' ? 'create' : 'signin'
+  );
 
+  const handleBackFromSignIn = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/pages/Welcome');
+    }
+  };
+
+  if (activeTab === 'signin') {
+    return (
+      <SafeAreaView style={authSharedStyles.safeRoot} edges={['top', 'bottom', 'left', 'right']}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <StatusBar style="dark" />
+        <KeyboardAvoidingView
+          style={authSharedStyles.keyboardView}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={authSharedStyles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <View style={authSharedStyles.pageContainer}>
+              <AuthHeader
+                onBack={handleBackFromSignIn}
+                rightLabel="Nirvaha"
+                rightVariant="wordmark"
+                backAccessibilityLabel="Go back"
+              />
+
+              <View style={authSharedStyles.mainSection}>
+                <View style={authSharedStyles.headingBlock}>
+                  <Text style={authSharedStyles.heading}>
+                    {'Welcome back to\nyour sanctuary.'}
+                  </Text>
+                  <Text style={authSharedStyles.subtitle}>
+                    Sign in to continue your practices, private journal, and upcoming bookings.
+                  </Text>
+                </View>
+
+                <SignInForm />
+              </View>
+
+              <View style={authSharedStyles.footer}>
+                <View style={styles.footerRow}>
+                  <Text style={styles.footerPrompt}>New to Nirvaha? </Text>
+                  <Pressable
+                    onPress={() => setActiveTab('create')}
+                    hitSlop={8}
+                    accessibilityRole="link"
+                    accessibilityLabel="Create account"
+                  >
+                    <Text style={styles.footerLink}>Create account</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
+
+  // Create Account tab preserves existing untouched CreateAccountForm layout
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }} bounces={false} showsVerticalScrollIndicator={false}>
+      <StatusBar style="dark" />
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1 }}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.container}>
           <Stack.Screen options={{ headerShown: false }} />
 
           <ParticleOverlay />
 
-          {/* Ambient orbs */}
-          <View style={[styles.ambientOrb, { width: 340, height: 340, top: '10%', left: '5%', backgroundColor: theme.colors.healingGreen }]} />
-          <View style={[styles.ambientOrb, { width: 280, height: 280, bottom: '5%', right: '8%', backgroundColor: theme.colors.gold }]} />
-          <View style={[styles.ambientOrb, { width: 180, height: 180, top: '50%', right: '25%', backgroundColor: theme.colors.healingGreenLight, opacity: 0.1 }]} />
+          <View
+            style={[
+              styles.ambientOrb,
+              { width: 340, height: 340, top: '10%', left: '5%', backgroundColor: theme.colors.healingGreen },
+            ]}
+          />
+          <View
+            style={[
+              styles.ambientOrb,
+              { width: 280, height: 280, bottom: '5%', right: '8%', backgroundColor: theme.colors.gold },
+            ]}
+          />
+          <View
+            style={[
+              styles.ambientOrb,
+              { width: 180, height: 180, top: '50%', right: '25%', backgroundColor: theme.colors.healingGreenLight, opacity: 0.1 },
+            ]}
+          />
 
           <Animated.View entering={FadeInUp.duration(700)} style={styles.contentWrapper}>
-
-            {/* Logo & Welcome */}
             <View style={styles.headerContainer}>
-              <Image
-                source={o1}
-                style={styles.logo}
-                resizeMode="contain"
-              />
+              <Image source={o1} style={styles.logo} resizeMode="contain" />
               <Animated.Text
-                key={activeTab}
+                key="create"
                 entering={FadeInUp.duration(400).delay(100)}
                 style={styles.subtitle}
               >
-                {activeTab === 'signin'
-                  ? 'Welcome back to your inner balance'
-                  : 'Begin your journey with clarity and calm'}
+                Begin your journey with clarity and calm
               </Animated.Text>
             </View>
 
-            {/* Demo Notice
-            <View style={styles.demoNotice}>
-              <Text style={styles.demoNoticeText}>
-                <Text style={{ fontWeight: 'bold', color: theme.colors.primary }}>Demo mode: </Text>
-                Authentication is not yet connected. Credentials you enter here are validated locally and are <Text style={{ textDecorationLine: 'underline' }}>not stored or sent anywhere</Text>.
-              </Text>
-            </View> */}
-
-            {/* Glass Card */}
             <View style={styles.glassCard}>
-
-              {/* Tab Switcher */}
               <View style={styles.tabSwitcher}>
                 <Pressable
                   onPress={() => setActiveTab('signin')}
-                  style={[styles.tabItemContainer, activeTab === 'signin' && styles.tabItemContainerActive]}
+                  style={styles.tabItemContainer}
                 >
-                  <Text style={[styles.tabItemText, activeTab === 'signin' && styles.tabItemTextActive]}>
-                    Sign In
-                  </Text>
+                  <Text style={styles.tabItemText}>Sign In</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => setActiveTab('create')}
-                  style={[styles.tabItemContainer, activeTab === 'create' && styles.tabItemContainerActive]}
+                  style={[styles.tabItemContainer, styles.tabItemContainerActive]}
                 >
-                  <Text style={[styles.tabItemText, activeTab === 'create' && styles.tabItemTextActive]}>
+                  <Text style={[styles.tabItemText, styles.tabItemTextActive]}>
                     Create Account
                   </Text>
                 </Pressable>
               </View>
 
-              {/* Form Area */}
               <View style={styles.formContainer}>
-                {activeTab === 'signin' ? (
-                  <Animated.View key="signin" entering={FadeInLeft.duration(300)} exiting={FadeOutRight.duration(300)}>
-                    <SignInForm />
-                  </Animated.View>
-                ) : (
-                  <Animated.View key="create" entering={FadeInRight.duration(300)} exiting={FadeOutLeft.duration(300)}>
-                    <CreateAccountForm />
-                  </Animated.View>
-                )}
+                <Animated.View key="create" entering={FadeInRight.duration(300)} exiting={FadeOutLeft.duration(300)}>
+                  <CreateAccountForm />
+                </Animated.View>
               </View>
             </View>
 
-
             <TrustBar />
-
           </Animated.View>
         </View>
       </ScrollView>
@@ -106,6 +179,25 @@ export default function AuthPage() {
 }
 
 const styles = StyleSheet.create({
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+  },
+  footerPrompt: {
+    fontFamily: AUTH_FONTS.sans,
+    fontSize: 14,
+    lineHeight: 21,
+    color: AUTH_COLORS.textSecondary,
+  },
+  footerLink: {
+    fontFamily: AUTH_FONTS.sansBold,
+    fontSize: 13,
+    lineHeight: 18,
+    letterSpacing: 0.1,
+    color: AUTH_COLORS.primary,
+  },
   container: {
     flex: 1,
     backgroundColor: theme.colors.background,
@@ -143,25 +235,8 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     textAlign: 'center',
   },
-  demoNotice: {
-    backgroundColor: 'rgba(45, 90, 76, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(45, 90, 76, 0.3)',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 24,
-    width: '100%',
-  },
-  demoNoticeText: {
-    fontFamily: theme.typography.body,
-    fontSize: 12,
-    color: theme.colors.foreground,
-    opacity: 0.9,
-    lineHeight: 18,
-  },
   glassCard: {
-    backgroundColor: '#EEF1EB', // Match the solid card color from the image instead of transparent glass
+    backgroundColor: '#EEF1EB',
     borderRadius: 24,
     padding: 24,
     width: '100%',
@@ -174,7 +249,7 @@ const styles = StyleSheet.create({
   tabSwitcher: {
     flexDirection: 'row',
     marginBottom: 24,
-    backgroundColor: '#E6EBE4', // A slightly darker shade than the card
+    backgroundColor: '#E6EBE4',
     borderRadius: 20,
     padding: 4,
   },
@@ -202,6 +277,6 @@ const styles = StyleSheet.create({
     color: theme.colors.foreground,
   },
   formContainer: {
-    minHeight: 250, // To prevent layout jumps when switching tabs
+    minHeight: 250,
   },
 });

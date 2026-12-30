@@ -44,10 +44,6 @@ import { GroqProvider } from './providers/GroqProvider';
 import { checkSafety, classifySafetyRisk, validateAndModerateResponse, checkPolicyViolations } from './SafetyLayer';
 import { buildPrompt } from './PromptBuilder';
 
-// ─── Fallback Response ──────────────────────────────────────────────
-
-const FALLBACK_RESPONSE = "Something flickered for a moment there. Could you say that again? I want to make sure I hear you properly.";
-
 // ─── CompanionManager Class ─────────────────────────────────────────
 
 class CompanionManagerClass {
@@ -112,9 +108,12 @@ class CompanionManagerClass {
       }
     }
 
-    // 3. Add user message to conversation
-    const userMsg = this.createMessage('user', message);
-    session = await addMessageToConversation(session, userMsg);
+    // 3. Add user message to conversation (avoid duplicate consecutive user message on retry)
+    const lastStored = session.messages[session.messages.length - 1];
+    if (!(lastStored && lastStored.role === 'user' && lastStored.content === message)) {
+      const userMsg = this.createMessage('user', message);
+      session = await addMessageToConversation(session, userMsg);
+    }
 
     // 3. Analyze emotion from current message + recent history
     const recentHistory = getRecentHistory(session);
@@ -148,23 +147,31 @@ class CompanionManagerClass {
     // 8. Generate AI response via secure backend Groq proxy
     let responseText: string;
     let suggestions: CompanionResponse['suggestions'] = [];
+    const provider = getAIProvider();
     try {
-      const provider = getAIProvider();
       if (provider instanceof GroqProvider) {
         const detailed = await provider.generateDetailedResponse(promptMessages, {
           temperature: 0.65,
-          maxTokens: lengthPreference === 'short' ? 240 : 420,
+          maxTokens: lengthPreference === 'short' ? 320 : 520,
         });
         responseText = detailed.reply;
         suggestions = detailed.suggestions;
       } else {
         responseText = await provider.generateResponse(promptMessages, {
           temperature: 0.65,
-          maxTokens: lengthPreference === 'short' ? 240 : 420,
+          maxTokens: lengthPreference === 'short' ? 320 : 520,
         });
       }
-    } catch {
-      responseText = FALLBACK_RESPONSE;
+    } catch (err: any) {
+      // Log safe diagnostic metadata and propagate the real error so the UI shows an accurate retry state
+      console.error('[CompanionManager] AI generation failed', {
+        mentorId,
+        errorName: err?.name || 'Error',
+        status: typeof err?.status === 'number' ? err.status : undefined,
+        code: typeof err?.code === 'string' ? err.code : undefined,
+        errorMessage: String(err?.message || 'Unknown error').slice(0, 200),
+      });
+      throw err;
     }
 
     // 8.5 Safety validation and response moderation
