@@ -1,303 +1,398 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { User, Mail, Lock, Eye, EyeOff, Square, CheckSquare, Check, AlertCircle } from 'lucide-react-native';
-import Toast from 'react-native-toast-message';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
+import { Check, EyeOff } from 'lucide-react-native';
+import React, { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Toast from 'react-native-toast-message';
+import eyeSvg from '../../assets/images/auth/eye.svg';
+import mailSvg from '../../assets/images/auth/mail.svg';
 import { auth, db } from '../../config/firebase';
-import { theme } from '../../constants/theme';
+import {
+  DPDP_ACT_COMPLIANCE,
+  GLOBAL_PRIVACY_PRINCIPLES,
+  PRIVACY_POLICY,
+  TERMS_AND_CONDITIONS,
+} from '../../constants/consentData';
 import { consentService } from '../../services/consent/consentService';
-
-import { TERMS_AND_CONDITIONS, PRIVACY_POLICY, DPDP_ACT_COMPLIANCE, GLOBAL_PRIVACY_PRINCIPLES } from '../../constants/consentData';
+import {
+  AUTH_COLORS,
+  AUTH_FONTS,
+  authSharedStyles,
+  evaluatePasswordRules,
+  isValidAuthEmail,
+} from './authDesignTokens';
 import ConsentModal from './ConsentModal';
+
+function mapSignUpError(code?: string): string {
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Please sign in.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'The password is too weak. Please meet all security requirements.';
+    case 'auth/network-request-failed':
+      return 'Network connection failed. Please check your internet connection.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    default:
+      return 'An error occurred during account creation. Please try again.';
+  }
+}
 
 export default function CreateAccountForm() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
-  const [confirmPasswordTouched, setConfirmPasswordTouched] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [focusedField, setFocusedField] = useState<'name' | 'email' | 'password' | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [viewTerms, setViewTerms] = useState(false);
   const [viewPrivacy, setViewPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Password strength validation criteria
-  const isMinLength = password.length >= 8;
-  const hasUppercase = /[A-Z]/.test(password);
-  const hasLowercase = /[a-z]/.test(password);
-  const hasDigit = /[0-9]/.test(password);
-  const hasSpecialChar = /[^A-Za-z0-9]/.test(password);
-  const isPasswordValid = isMinLength && hasUppercase && hasLowercase && hasDigit && hasSpecialChar;
+  const submittingRef = useRef(false);
+  const emailInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInput>(null);
 
-  // Passwords match validation
-  const passwordsMatch = password.length > 0 && password === confirmPassword;
-  const showMismatchError = confirmPasswordTouched && confirmPassword.length > 0 && password !== confirmPassword;
-  const showSuccessMatch = confirmPasswordTouched && passwordsMatch;
+  const rules = evaluatePasswordRules(password);
 
-  // Form validity check
-  const isFormValid = 
-    name.trim().length > 0 &&
-    email.trim().length > 0 &&
-    isPasswordValid &&
-    passwordsMatch &&
-    consentAccepted;
+  const ruleItems = [
+    { label: 'Minimum 8 characters', met: rules.isMinLength },
+    { label: 'At least one uppercase letter (A-Z)', met: rules.hasUppercase },
+    { label: 'At least one lowercase letter (a-z)', met: rules.hasLowercase },
+    { label: 'At least one number (0-9)', met: rules.hasDigit },
+    { label: 'At least one special character (e.g. @, #, $, !)', met: rules.hasSpecialChar },
+  ];
 
   const handleSignUp = async () => {
-    if (!name || !email || !password || !confirmPassword) {
-      Toast.show({ type: 'error', text1: 'Missing fields', text2: 'Please fill in all fields.' });
-      return;
+    if (submittingRef.current || loading) return;
+
+    setFormError(null);
+    setPasswordTouched(true);
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    let valid = true;
+
+    if (!trimmedName) {
+      setNameError('Please enter your full name.');
+      valid = false;
+    } else if (trimmedName.length < 2) {
+      setNameError('Please enter at least 2 characters.');
+      valid = false;
+    } else {
+      setNameError(null);
     }
 
-    if (!isPasswordValid) {
-      Toast.show({ type: 'error', text1: 'Weak Password', text2: 'Password does not meet all strength criteria.' });
-      return;
+    if (!trimmedEmail) {
+      setEmailError('Please enter your email address.');
+      valid = false;
+    } else if (!isValidAuthEmail(trimmedEmail)) {
+      setEmailError('Please enter a valid email address.');
+      valid = false;
+    } else {
+      setEmailError(null);
     }
 
-    if (password !== confirmPassword) {
-      Toast.show({ type: 'error', text1: 'Passwords mismatch', text2: 'Passwords do not match.' });
-      return;
+    if (!password) {
+      setFormError('Please create a password.');
+      valid = false;
+    } else if (!rules.isValid) {
+      setFormError('Password does not meet all security requirements.');
+      valid = false;
     }
 
     if (!consentAccepted) {
-      Toast.show({
-        type: 'error',
-        text1: 'Consent Required',
-        text2: 'You must accept the Terms & Conditions and Privacy Policy before continuing.',
-      });
+      setConsentError('Please accept the Privacy Policy and Terms of Care to continue.');
+      valid = false;
+    } else {
+      setConsentError(null);
+    }
+
+    if (!valid) {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
       const user = userCredential.user;
 
-      // Save user profile to Firestore
+      // Save user profile to Firestore and record explicit consent
       await setDoc(doc(db, 'users', user.uid), {
-        name: name.trim(),
-        email: email.trim(),
+        name: trimmedName,
+        email: trimmedEmail,
         createdAt: new Date().toISOString(),
       });
       await consentService.saveConsent(user.uid);
 
-
-
-      Toast.show({ type: 'success', text1: 'Account Created', text2: 'Welcome to Nirvaha!' });
-      
-      // Clear password fields from memory immediately for security
-      setEmail('');
+      // Clear sensitive inputs from component memory immediately
       setPassword('');
-      setConfirmPassword('');
+      setEmail('');
       setName('');
       setPasswordTouched(false);
-      setConfirmPasswordTouched(false);
+
+      Toast.show({
+        type: 'success',
+        text1: 'Account created',
+        text2: 'Welcome to Nirvaha!',
+      });
+
+      router.replace('/pages/NewUserQuestions');
     } catch (error: any) {
-      let errorMessage = 'An error occurred during account creation. Please try again.';
-      if (error.code === 'auth/email-already-in-use') {
-        errorMessage = 'An account with this email already exists. Please sign in.';
-      } else if (error.code === 'auth/invalid-email') {
-        errorMessage = 'Please enter a valid email address.';
-      } else if (error.code === 'auth/weak-password') {
-        errorMessage = 'The password is too weak. Please use a stronger password.';
-      } else if (error.code === 'auth/network-request-failed') {
-        errorMessage = 'Network connection failed. Please check your internet connection.';
-      } else {
-        errorMessage = error.message;
-      }
-      Toast.show({ type: 'error', text1: 'Sign Up Failed', text2: errorMessage });
+      const message = mapSignUpError(error?.code);
+      setFormError(message);
+      Toast.show({
+        type: 'error',
+        text1: 'Sign up failed',
+        text2: message,
+      });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Full Name */}
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Full Name</Text>
-        <View style={styles.inputContainer}>
-          <User size={18} color={theme.colors.mutedForeground} style={styles.icon} />
+    <View style={styles.form}>
+      {/* Full name */}
+      <View style={styles.fieldGroup}>
+        <Text style={authSharedStyles.label}>Full name</Text>
+        <View
+          style={[
+            authSharedStyles.inputWrapper,
+            styles.inputNoLeftIcon,
+            focusedField === 'name' && authSharedStyles.inputWrapperFocused,
+            !!nameError && authSharedStyles.inputWrapperError,
+          ]}
+        >
           <TextInput
-            style={styles.input}
+            style={authSharedStyles.input}
             value={name}
-            onChangeText={setName}
-            placeholder="John Doe"
-            placeholderTextColor={theme.colors.mutedForeground}
+            onChangeText={(text) => {
+              setName(text);
+              if (nameError) setNameError(null);
+              if (formError) setFormError(null);
+            }}
+            onFocus={() => setFocusedField('name')}
+            onBlur={() => setFocusedField(null)}
+            placeholder="Ananya Sharma"
+            placeholderTextColor={AUTH_COLORS.textSecondary}
+            autoCapitalize="words"
+            autoCorrect={false}
+            autoComplete="name"
+            textContentType="name"
+            returnKeyType="next"
+            onSubmitEditing={() => emailInputRef.current?.focus()}
+            editable={!loading}
+            accessibilityLabel="Full name"
           />
         </View>
+        {nameError ? <Text style={authSharedStyles.fieldError}>{nameError}</Text> : null}
       </View>
 
-      {/* Email Address */}
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Email Address</Text>
-        <View style={styles.inputContainer}>
-          <Mail size={18} color={theme.colors.mutedForeground} style={styles.icon} />
+      {/* Email address */}
+      <View style={styles.fieldGroup}>
+        <Text style={authSharedStyles.label}>Email address</Text>
+        <View
+          style={[
+            authSharedStyles.inputWrapper,
+            focusedField === 'email' && authSharedStyles.inputWrapperFocused,
+            !!emailError && authSharedStyles.inputWrapperError,
+          ]}
+        >
+          <Image source={mailSvg} style={authSharedStyles.inputIcon} contentFit="contain" />
           <TextInput
-            style={styles.input}
+            ref={emailInputRef}
+            style={authSharedStyles.input}
             value={email}
-            onChangeText={setEmail}
-            placeholder="your@email.com"
-            placeholderTextColor={theme.colors.mutedForeground}
+            onChangeText={(text) => {
+              setEmail(text);
+              if (emailError) setEmailError(null);
+              if (formError) setFormError(null);
+            }}
+            onFocus={() => setFocusedField('email')}
+            onBlur={() => setFocusedField(null)}
+            placeholder="ananya@prana.in"
+            placeholderTextColor={AUTH_COLORS.textSecondary}
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+            onSubmitEditing={() => passwordInputRef.current?.focus()}
+            editable={!loading}
+            accessibilityLabel="Email address"
           />
         </View>
+        {emailError ? <Text style={authSharedStyles.fieldError}>{emailError}</Text> : null}
       </View>
 
       {/* Password */}
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Password</Text>
-        <View style={[
-          styles.inputContainer,
-          passwordTouched && !isPasswordValid && styles.inputErrorBorder
-        ]}>
-          <Lock size={18} color={theme.colors.mutedForeground} style={styles.icon} />
+      <View style={styles.fieldGroup}>
+        <Text style={authSharedStyles.label}>Password</Text>
+        <View
+          style={[
+            authSharedStyles.inputWrapper,
+            styles.inputNoLeftIcon,
+            focusedField === 'password' && authSharedStyles.inputWrapperFocused,
+            passwordTouched && !rules.isValid && authSharedStyles.inputWrapperError,
+          ]}
+        >
           <TextInput
-            style={styles.input}
+            ref={passwordInputRef}
+            style={authSharedStyles.input}
             value={password}
             onChangeText={(text) => {
               setPassword(text);
-              setPasswordTouched(true);
+              if (!passwordTouched) setPasswordTouched(true);
+              if (formError) setFormError(null);
             }}
-            placeholder="••••••••"
-            placeholderTextColor={theme.colors.mutedForeground}
+            onFocus={() => setFocusedField('password')}
+            onBlur={() => {
+              setFocusedField(null);
+              if (password.length > 0) setPasswordTouched(true);
+            }}
+            placeholder="At least 8 characters"
+            placeholderTextColor={AUTH_COLORS.textSecondary}
             secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="done"
+            onSubmitEditing={handleSignUp}
+            editable={!loading}
+            accessibilityLabel="Password"
           />
-          <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+          <Pressable
+            onPress={() => setShowPassword((prev) => !prev)}
+            style={authSharedStyles.eyeButton}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+          >
             {showPassword ? (
-              <EyeOff size={18} color={theme.colors.mutedForeground} />
+              <EyeOff size={16} color={AUTH_COLORS.textSecondary} />
             ) : (
-              <Eye size={18} color={theme.colors.mutedForeground} />
+              <Image source={eyeSvg} style={styles.eyeIcon} contentFit="contain" />
             )}
           </Pressable>
         </View>
 
-        {/* Password Strength Checklist */}
-        {passwordTouched && (
-          <View style={styles.checklistContainer}>
-            <Text style={styles.checklistTitle}>Password requirements:</Text>
-            <View style={styles.checklistItem}>
-              <View style={[styles.checklistIcon, isMinLength ? styles.checkSuccess : styles.checkMuted]}>
-                <Check size={10} color="#FFFFFF" strokeWidth={3} />
+        {passwordTouched ? (
+          <View style={styles.checklist}>
+            {ruleItems.map((item) => (
+              <View key={item.label} style={styles.checklistRow}>
+                <View
+                  style={[
+                    styles.checkBadge,
+                    item.met ? styles.checkBadgeMet : styles.checkBadgePending,
+                  ]}
+                >
+                  <Check size={9} color={AUTH_COLORS.onPrimary} strokeWidth={3} />
+                </View>
+                <Text
+                  style={[
+                    styles.checklistText,
+                    item.met && styles.checklistTextMet,
+                  ]}
+                >
+                  {item.label}
+                </Text>
               </View>
-              <Text style={[styles.checklistText, isMinLength ? styles.textSuccess : styles.textMuted]}>
-                Minimum 8 characters
-              </Text>
-            </View>
-            <View style={styles.checklistItem}>
-              <View style={[styles.checklistIcon, hasUppercase ? styles.checkSuccess : styles.checkMuted]}>
-                <Check size={10} color="#FFFFFF" strokeWidth={3} />
-              </View>
-              <Text style={[styles.checklistText, hasUppercase ? styles.textSuccess : styles.textMuted]}>
-                At least one uppercase letter (A-Z)
-              </Text>
-            </View>
-            <View style={styles.checklistItem}>
-              <View style={[styles.checklistIcon, hasLowercase ? styles.checkSuccess : styles.checkMuted]}>
-                <Check size={10} color="#FFFFFF" strokeWidth={3} />
-              </View>
-              <Text style={[styles.checklistText, hasLowercase ? styles.textSuccess : styles.textMuted]}>
-                At least one lowercase letter (a-z)
-              </Text>
-            </View>
-            <View style={styles.checklistItem}>
-              <View style={[styles.checklistIcon, hasDigit ? styles.checkSuccess : styles.checkMuted]}>
-                <Check size={10} color="#FFFFFF" strokeWidth={3} />
-              </View>
-              <Text style={[styles.checklistText, hasDigit ? styles.textSuccess : styles.textMuted]}>
-                At least one number (0-9)
-              </Text>
-            </View>
-            <View style={styles.checklistItem}>
-              <View style={[styles.checklistIcon, hasSpecialChar ? styles.checkSuccess : styles.checkMuted]}>
-                <Check size={10} color="#FFFFFF" strokeWidth={3} />
-              </View>
-              <Text style={[styles.checklistText, hasSpecialChar ? styles.textSuccess : styles.textMuted]}>
-                At least one special character (e.g. @, #, $, !)
-              </Text>
-            </View>
+            ))}
           </View>
-        )}
+        ) : null}
       </View>
 
-      {/* Confirm Password */}
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Confirm Password</Text>
-        <View style={[
-          styles.inputContainer,
-          showSuccessMatch && styles.inputSuccessBorder,
-          showMismatchError && styles.inputErrorBorder
-        ]}>
-          <Lock size={18} color={theme.colors.mutedForeground} style={styles.icon} />
-          <TextInput
-            style={styles.input}
-            value={confirmPassword}
-            onChangeText={(text) => {
-              setConfirmPassword(text);
-              setConfirmPasswordTouched(true);
+      {/* Consent Checkbox (matches Figma 441:225 circular 16x16 input) */}
+      <View style={styles.consentBlock}>
+        <View style={styles.consentRow}>
+          <Pressable
+            onPress={() => {
+              setConsentAccepted((prev) => !prev);
+              if (consentError) setConsentError(null);
             }}
-            placeholder="••••••••"
-            placeholderTextColor={theme.colors.mutedForeground}
-            secureTextEntry={!showConfirmPassword}
-          />
-          <Pressable onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeIcon}>
-            {showConfirmPassword ? (
-              <EyeOff size={18} color={theme.colors.mutedForeground} />
-            ) : (
-              <Eye size={18} color={theme.colors.mutedForeground} />
-            )}
+            style={styles.checkboxHitArea}
+            hitSlop={8}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: consentAccepted }}
+            accessibilityLabel="Agree to Privacy Policy and Terms of Care"
+          >
+            <View
+              style={[
+                styles.checkboxCircle,
+                consentAccepted && styles.checkboxCircleChecked,
+                !!consentError && !consentAccepted && styles.checkboxCircleError,
+              ]}
+            >
+              {consentAccepted ? (
+                <Check size={10} color={AUTH_COLORS.onPrimary} strokeWidth={3} />
+              ) : null}
+            </View>
           </Pressable>
+
+          <Text style={styles.consentText}>
+            {"I agree to Nirvaha's "}
+            <Text style={styles.consentLink} onPress={() => setViewPrivacy(true)}>
+              Privacy Policy
+            </Text>
+            {' and '}
+            <Text style={styles.consentLink} onPress={() => setViewTerms(true)}>
+              Terms of Care
+            </Text>
+            {', and understand Nirvaha is not a substitute for medical or clinical care.'}
+          </Text>
         </View>
-        {showMismatchError && (
-          <View style={styles.feedbackRow}>
-            <AlertCircle size={14} color="#D32F2F" />
-            <Text style={styles.feedbackErrorText}>Passwords do not match.</Text>
-          </View>
-        )}
-        {showSuccessMatch && (
-          <View style={styles.feedbackRow}>
-            <Check size={14} color="#2E7D32" strokeWidth={3} />
-            <Text style={styles.feedbackSuccessText}>Passwords match.</Text>
-          </View>
-        )}
+        {consentError ? <Text style={styles.consentError}>{consentError}</Text> : null}
       </View>
 
-      {/* Consent Checkbox */}
-      <View style={styles.consentRow}>
-        <Pressable style={styles.consentCheckbox} onPress={() => setConsentAccepted(!consentAccepted)}>
-          {consentAccepted ? (
-            <CheckSquare size={18} color={theme.colors.primary} />
+      {/* Inline error banner */}
+      {formError ? (
+        <View style={authSharedStyles.bannerError} accessibilityRole="alert">
+          <Text style={authSharedStyles.bannerErrorText}>{formError}</Text>
+        </View>
+      ) : null}
+
+      {/* Create account button */}
+      <View style={styles.buttonMargin}>
+        <Pressable
+          style={({ pressed }) => [
+            authSharedStyles.primaryButton,
+            pressed && !loading && authSharedStyles.primaryButtonPressed,
+            loading && authSharedStyles.primaryButtonDisabled,
+          ]}
+          onPress={handleSignUp}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Create account"
+          accessibilityState={{ disabled: loading, busy: loading }}
+        >
+          {loading ? (
+            <ActivityIndicator color={AUTH_COLORS.onPrimary} />
           ) : (
-            <Square size={18} color={theme.colors.mutedForeground} />
+            <Text style={authSharedStyles.primaryButtonText}>Create account</Text>
           )}
         </Pressable>
-        <Text style={styles.consentText}>
-          I have read and agree to the{' '}
-          <Text style={styles.linkText} onPress={() => setViewTerms(true)}>Terms & Conditions</Text>
-          {' '}and{' '}
-          <Text style={styles.linkText} onPress={() => setViewPrivacy(true)}>Privacy Policy</Text>.
-        </Text>
       </View>
-
-      {/* Submit Button */}
-      <Pressable 
-        style={[
-          styles.submitButton,
-          !isFormValid && styles.submitButtonDisabled
-        ]} 
-        onPress={handleSignUp} 
-        disabled={loading || !isFormValid}
-      >
-        {loading ? (
-          <ActivityIndicator color={theme.colors.primaryForeground} />
-        ) : (
-          <Text style={styles.submitButtonText}>Create Account</Text>
-        )}
-      </Pressable>
 
       <ConsentModal
         visible={viewTerms}
@@ -317,140 +412,103 @@ export default function CreateAccountForm() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  form: {
+    width: '100%',
+    gap: 16,
+  },
+  fieldGroup: {
     width: '100%',
   },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontFamily: theme.typography.bodyMedium,
-    fontSize: 14,
-    color: theme.colors.foreground,
-    marginBottom: 8,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8F9F6',
-    borderWidth: 1,
-    borderColor: 'rgba(45, 90, 76, 0.15)',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-  },
-  inputErrorBorder: {
-    borderColor: '#D32F2F',
-    backgroundColor: '#FFEBEE',
-  },
-  inputSuccessBorder: {
-    borderColor: '#2E7D32',
-    backgroundColor: '#E8F5E9',
-  },
-  icon: {
-    marginRight: 10,
+  inputNoLeftIcon: {
+    paddingLeft: 17,
+    paddingRight: 14,
   },
   eyeIcon: {
-    padding: 8,
+    width: 16,
+    height: 16,
   },
-  input: {
-    flex: 1,
-    paddingVertical: 14,
-    fontFamily: theme.typography.body,
-    fontSize: 15,
-    color: theme.colors.foreground,
+  checklist: {
+    marginTop: 10,
+    gap: 6,
+    paddingLeft: 2,
   },
-  checklistContainer: {
-    marginTop: 8,
-    paddingHorizontal: 8,
-  },
-  checklistTitle: {
-    fontFamily: theme.typography.bodyMedium,
-    fontSize: 12,
-    color: theme.colors.mutedForeground,
-    marginBottom: 4,
-  },
-  checklistItem: {
+  checklistRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
   },
-  checklistIcon: {
+  checkBadge: {
     width: 14,
     height: 14,
-    borderRadius: 7,
+    borderRadius: 9999,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 6,
   },
-  checkSuccess: {
-    backgroundColor: '#2E7D32',
+  checkBadgeMet: {
+    backgroundColor: AUTH_COLORS.primary,
   },
-  checkMuted: {
-    backgroundColor: '#BDBDBD',
+  checkBadgePending: {
+    backgroundColor: '#C8C6BC',
   },
   checklistText: {
-    fontFamily: theme.typography.body,
+    fontFamily: AUTH_FONTS.sans,
     fontSize: 12,
+    lineHeight: 16,
+    color: AUTH_COLORS.textSecondary,
   },
-  textSuccess: {
-    color: '#2E7D32',
+  checklistTextMet: {
+    color: AUTH_COLORS.primary,
   },
-  textMuted: {
-    color: theme.colors.mutedForeground,
-  },
-  feedbackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-    paddingHorizontal: 8,
-    gap: 4,
-  },
-  feedbackErrorText: {
-    fontFamily: theme.typography.body,
-    fontSize: 12,
-    color: '#D32F2F',
-  },
-  feedbackSuccessText: {
-    fontFamily: theme.typography.body,
-    fontSize: 12,
-    color: '#2E7D32',
+  consentBlock: {
+    paddingTop: 4,
   },
   consentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 20,
-    paddingHorizontal: 4,
+    gap: 12,
   },
-  consentCheckbox: {
-    marginRight: 10,
-    marginTop: 2,
+  checkboxHitArea: {
+    paddingTop: 2,
+  },
+  checkboxCircle: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: AUTH_COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxCircleChecked: {
+    backgroundColor: AUTH_COLORS.primary,
+    borderColor: AUTH_COLORS.primary,
+  },
+  checkboxCircleError: {
+    borderColor: AUTH_COLORS.borderError,
   },
   consentText: {
     flex: 1,
-    fontFamily: theme.typography.body,
-    fontSize: 13,
-    color: theme.colors.mutedForeground,
+    fontFamily: AUTH_FONTS.sans,
+    fontSize: 12,
     lineHeight: 18,
+    letterSpacing: 0.1,
+    color: AUTH_COLORS.textSecondary,
   },
-  linkText: {
-    fontFamily: theme.typography.bodyMedium,
-    color: theme.colors.primary,
-    textDecorationLine: 'underline',
+  consentLink: {
+    fontFamily: AUTH_FONTS.sansBold,
+    color: AUTH_COLORS.primary,
   },
-  submitButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 16,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: 8,
+  consentError: {
+    fontFamily: AUTH_FONTS.sans,
+    fontSize: 12,
+    lineHeight: 16,
+    color: AUTH_COLORS.errorText,
+    marginTop: 6,
+    marginLeft: 28,
   },
-  submitButtonDisabled: {
-    backgroundColor: 'rgba(45, 90, 76, 0.4)',
-    opacity: 0.8,
-  },
-  submitButtonText: {
-    fontFamily: theme.typography.display,
-    fontSize: 16,
-    color: theme.colors.primaryForeground,
+  buttonMargin: {
+    paddingTop: 8,
+    width: '100%',
   },
 });
