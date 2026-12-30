@@ -1,264 +1,303 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { Mail, Lock, Eye, EyeOff, Square, CheckSquare } from 'lucide-react-native';
-import Toast from 'react-native-toast-message';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
+import { EyeOff } from 'lucide-react-native';
+import React, { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Toast from 'react-native-toast-message';
+import eyeSvg from '../../assets/images/auth/eye.svg';
+import lockSvg from '../../assets/images/auth/lock.svg';
+import mailSvg from '../../assets/images/auth/mail.svg';
 import { auth, db } from '../../config/firebase';
-import { theme } from '../../constants/theme';
 import { consentService } from '../../services/consent/consentService';
+import {
+  AUTH_COLORS,
+  AUTH_FONTS,
+  authSharedStyles,
+  isValidAuthEmail,
+  mapAuthSignInError,
+} from './authDesignTokens';
 
-import { TERMS_AND_CONDITIONS, PRIVACY_POLICY, DPDP_ACT_COMPLIANCE, GLOBAL_PRIVACY_PRINCIPLES } from '../../constants/consentData';
-import ConsentModal from './ConsentModal';
-import ForgotPasswordModal from './ForgotPasswordModal';
+interface SignInFormProps {
+  onForgotPassword?: (prefillEmail: string) => void;
+}
 
-export default function SignInForm() {
+export default function SignInForm({ onForgotPassword }: SignInFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
-  const [consentAccepted, setConsentAccepted] = useState(false);
-  const [viewTerms, setViewTerms] = useState(false);
-  const [viewPrivacy, setViewPrivacy] = useState(false);
-  const [forgotPasswordVisible, setForgotPasswordVisible] = useState(false);
+  const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleSignIn = async () => {
-    if (!email || !password) {
-      Toast.show({ type: 'error', text1: 'Missing fields', text2: 'Please fill in all fields.' });
-      return;
+  const submittingRef = useRef(false);
+  const passwordInputRef = useRef<TextInput>(null);
+
+  const validateFields = (): { valid: boolean; trimmedEmail: string } => {
+    const trimmedEmail = email.trim();
+    let valid = true;
+
+    if (!trimmedEmail) {
+      setEmailError('Please enter your email address.');
+      valid = false;
+    } else if (!isValidAuthEmail(trimmedEmail)) {
+      setEmailError('Please enter a valid email address.');
+      valid = false;
+    } else {
+      setEmailError(null);
     }
-    
-    if (!consentAccepted) {
-      Toast.show({
-        type: 'error',
-        text1: 'Consent Required',
-        text2: 'You must accept the Terms & Conditions and Privacy Policy before continuing.',
-      });
+
+    if (!password) {
+      setPasswordError('Please enter your password.');
+      valid = false;
+    } else {
+      setPasswordError(null);
+    }
+
+    return { valid, trimmedEmail };
+  };
+
+  const handleSignIn = async () => {
+    if (submittingRef.current || loading) return;
+
+    setFormError(null);
+    const { valid, trimmedEmail } = validateFields();
+    if (!valid) {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const trimmedEmail = email.trim();
       const userCredential = await signInWithEmailAndPassword(auth, trimmedEmail, password);
-      await consentService.saveConsent(userCredential.user.uid);
-      
+      const uid = userCredential.user.uid;
 
-      
-      Toast.show({ type: 'success', text1: 'Signed In', text2: 'Welcome back to your inner balance.' });
-      
-      const userDocRef = doc(db, 'users', userCredential.user.uid);
+      // Clear password from component memory immediately after authentication succeeds
+      setPassword('');
+
+      Toast.show({
+        type: 'success',
+        text1: 'Signed in',
+        text2: 'Welcome back to your sanctuary.',
+      });
+
+      // Preserve existing consent requirement: if the account has not accepted the
+      // current Terms & Privacy version, ConsentGate in _layout.tsx takes over and
+      // requires explicit acceptance before navigating to the app.
+      const hasConsent = await consentService.hasAcceptedCurrentConsent(uid);
+      if (!hasConsent) {
+        return;
+      }
+
+      const userDocRef = doc(db, 'users', uid);
       const userDoc = await getDoc(userDocRef);
-      
-      setTimeout(() => {
-        if (userDoc.exists() && userDoc.data().onboardingCompleted) {
-          router.replace('/(tabs)');
-        } else {
-          router.replace('/pages/NewUserQuestions');
-        }
-      }, 500);
+
+      if (userDoc.exists() && userDoc.data().onboardingCompleted) {
+        router.replace('/(tabs)');
+      } else {
+        router.replace('/pages/NewUserQuestions');
+      }
     } catch (error: any) {
-      console.error("Sign In Error:", error);
-      Toast.show({ 
-        type: 'error', 
-        text1: 'Sign In Error', 
-        text2: error?.message || 'An unknown error occurred.' 
+      const message = mapAuthSignInError(error?.code);
+      setFormError(message);
+      Toast.show({
+        type: 'error',
+        text1: 'Sign in failed',
+        text2: message,
       });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
+  const handleForgotPasswordPress = () => {
+    if (loading) return;
+    const trimmedEmail = email.trim();
+    if (onForgotPassword) {
+      onForgotPassword(trimmedEmail);
+      return;
+    }
+    router.push({
+      pathname: '/pages/ForgotPassword' as any,
+      params: trimmedEmail ? { email: trimmedEmail } : {},
+    });
+  };
+
   return (
-    <View style={styles.container}>
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Email</Text>
-        <View style={styles.inputContainer}>
-          <Mail size={18} color={theme.colors.mutedForeground} style={styles.icon} />
+    <View style={styles.form}>
+      {/* Email address */}
+      <View style={styles.fieldGroup}>
+        <Text style={authSharedStyles.label}>Email address</Text>
+        <View
+          style={[
+            authSharedStyles.inputWrapper,
+            focusedField === 'email' && authSharedStyles.inputWrapperFocused,
+            !!emailError && authSharedStyles.inputWrapperError,
+          ]}
+        >
+          <Image source={mailSvg} style={authSharedStyles.inputIcon} contentFit="contain" />
           <TextInput
-            style={styles.input}
+            style={authSharedStyles.input}
             value={email}
-            onChangeText={setEmail}
-            placeholder="your@email.com"
-            placeholderTextColor={theme.colors.mutedForeground}
+            onChangeText={(text) => {
+              setEmail(text);
+              if (emailError) setEmailError(null);
+              if (formError) setFormError(null);
+            }}
+            onFocus={() => setFocusedField('email')}
+            onBlur={() => setFocusedField(null)}
+            placeholder="ananya@prana.in"
+            placeholderTextColor={AUTH_COLORS.textSecondary}
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+            onSubmitEditing={() => passwordInputRef.current?.focus()}
+            editable={!loading}
+            accessibilityLabel="Email address"
           />
         </View>
+        {emailError ? <Text style={authSharedStyles.fieldError}>{emailError}</Text> : null}
       </View>
 
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Password</Text>
-        <View style={styles.inputContainer}>
-          <Lock size={18} color={theme.colors.mutedForeground} style={styles.icon} />
+      {/* Password */}
+      <View style={styles.fieldGroup}>
+        <Text style={authSharedStyles.label}>Password</Text>
+        <View
+          style={[
+            authSharedStyles.inputWrapper,
+            focusedField === 'password' && authSharedStyles.inputWrapperFocused,
+            !!passwordError && authSharedStyles.inputWrapperError,
+          ]}
+        >
+          <Image source={lockSvg} style={authSharedStyles.inputIcon} contentFit="contain" />
           <TextInput
-            style={styles.input}
+            ref={passwordInputRef}
+            style={authSharedStyles.input}
             value={password}
-            onChangeText={setPassword}
-            placeholder="••••••••"
-            placeholderTextColor={theme.colors.mutedForeground}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (passwordError) setPasswordError(null);
+              if (formError) setFormError(null);
+            }}
+            onFocus={() => setFocusedField('password')}
+            onBlur={() => setFocusedField(null)}
+            placeholder="Enter your password"
+            placeholderTextColor={AUTH_COLORS.textSecondary}
             secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={handleSignIn}
+            editable={!loading}
+            accessibilityLabel="Password"
           />
-          <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+          <Pressable
+            onPress={() => setShowPassword((prev) => !prev)}
+            style={authSharedStyles.eyeButton}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+          >
             {showPassword ? (
-              <EyeOff size={18} color={theme.colors.mutedForeground} />
+              <EyeOff size={16} color={AUTH_COLORS.textSecondary} />
             ) : (
-              <Eye size={18} color={theme.colors.mutedForeground} />
+              <Image source={eyeSvg} style={styles.eyeIcon} contentFit="contain" />
             )}
           </Pressable>
         </View>
+        {passwordError ? <Text style={authSharedStyles.fieldError}>{passwordError}</Text> : null}
       </View>
 
-      <View style={styles.actionsRow}>
-        <Pressable style={styles.checkboxContainer} onPress={() => setRememberMe(!rememberMe)}>
-          {rememberMe ? (
-            <CheckSquare size={18} color={theme.colors.mutedForeground} />
+      {/* Forgot password link */}
+      <View style={styles.forgotRow}>
+        <Pressable
+          onPress={handleForgotPasswordPress}
+          disabled={loading}
+          hitSlop={8}
+          accessibilityRole="link"
+          accessibilityLabel="Forgot password"
+        >
+          <Text style={[styles.forgotText, loading && authSharedStyles.textLinkDisabled]}>
+            Forgot password?
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Inline error banner */}
+      {formError ? (
+        <View style={authSharedStyles.bannerError} accessibilityRole="alert">
+          <Text style={authSharedStyles.bannerErrorText}>{formError}</Text>
+        </View>
+      ) : null}
+
+      {/* Sign in button */}
+      <View style={styles.buttonMargin}>
+        <Pressable
+          style={({ pressed }) => [
+            authSharedStyles.primaryButton,
+            pressed && !loading && authSharedStyles.primaryButtonPressed,
+            loading && authSharedStyles.primaryButtonDisabled,
+          ]}
+          onPress={handleSignIn}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Sign in"
+          accessibilityState={{ disabled: loading, busy: loading }}
+        >
+          {loading ? (
+            <ActivityIndicator color={AUTH_COLORS.onPrimary} />
           ) : (
-            <Square size={18} color={theme.colors.mutedForeground} />
-          )}
-          <Text style={styles.checkboxLabel}>Remember me</Text>
-        </Pressable>
-
-        <Pressable onPress={() => setForgotPasswordVisible(true)}>
-          <Text style={styles.forgotPasswordText}>Forgot password?</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.consentRow}>
-        <Pressable style={styles.consentCheckbox} onPress={() => setConsentAccepted(!consentAccepted)}>
-          {consentAccepted ? (
-            <CheckSquare size={18} color={theme.colors.primary} />
-          ) : (
-            <Square size={18} color={theme.colors.mutedForeground} />
+            <Text style={authSharedStyles.primaryButtonText}>Sign in</Text>
           )}
         </Pressable>
-        <Text style={styles.consentText}>
-          I have read and agree to the{' '}
-          <Text style={styles.linkText} onPress={() => setViewTerms(true)}>Terms & Conditions</Text>
-          {' '}and{' '}
-          <Text style={styles.linkText} onPress={() => setViewPrivacy(true)}>Privacy Policy</Text>.
-        </Text>
       </View>
-
-      <Pressable style={styles.submitButton} onPress={handleSignIn} disabled={loading}>
-        {loading ? (
-          <ActivityIndicator color={theme.colors.primaryForeground} />
-        ) : (
-          <Text style={styles.submitButtonText}>Sign In</Text>
-        )}
-      </Pressable>
-
-      <ConsentModal
-        visible={viewTerms}
-        onClose={() => setViewTerms(false)}
-        title="Terms & Conditions"
-        sections={[...TERMS_AND_CONDITIONS, DPDP_ACT_COMPLIANCE]}
-      />
-
-      <ConsentModal
-        visible={viewPrivacy}
-        onClose={() => setViewPrivacy(false)}
-        title="Privacy Policy"
-        sections={[...PRIVACY_POLICY, DPDP_ACT_COMPLIANCE, GLOBAL_PRIVACY_PRINCIPLES]}
-      />
-
-      <ForgotPasswordModal
-        visible={forgotPasswordVisible}
-        onClose={() => setForgotPasswordVisible(false)}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  form: {
+    width: '100%',
+    gap: 16,
+  },
+  fieldGroup: {
     width: '100%',
   },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontFamily: theme.typography.bodyMedium,
-    fontSize: 14,
-    color: theme.colors.foreground,
-    marginBottom: 8,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8F9F6', // Lighter inside the input
-    borderWidth: 1,
-    borderColor: 'rgba(45, 90, 76, 0.15)', // Subtle green border
-    borderRadius: 16,
-    paddingHorizontal: 16,
-  },
-  icon: {
-    marginRight: 10,
-  },
   eyeIcon: {
-    padding: 8,
+    width: 16,
+    height: 16,
   },
-  input: {
-    flex: 1,
-    paddingVertical: 14,
-    fontFamily: theme.typography.body,
-    fontSize: 15,
-    color: theme.colors.foreground,
-  },
-  actionsRow: {
+  forgotRow: {
+    width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  checkboxContainer: {
-    flexDirection: 'row',
+    justifyContent: 'flex-end',
     alignItems: 'center',
   },
-  checkboxLabel: {
-    fontFamily: theme.typography.body,
-    fontSize: 14,
-    color: theme.colors.mutedForeground,
-    marginLeft: 8,
-  },
-  forgotPasswordText: {
-    fontFamily: theme.typography.body,
-    fontSize: 14,
-    color: theme.colors.primary,
-  },
-  consentRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 20,
-    paddingHorizontal: 4,
-  },
-  consentCheckbox: {
-    marginRight: 10,
-    marginTop: 2,
-  },
-  consentText: {
-    flex: 1,
-    fontFamily: theme.typography.body,
+  forgotText: {
+    fontFamily: AUTH_FONTS.sansBold,
     fontSize: 13,
-    color: theme.colors.mutedForeground,
     lineHeight: 18,
+    letterSpacing: 0.1,
+    color: AUTH_COLORS.primary,
   },
-  linkText: {
-    fontFamily: theme.typography.bodyMedium,
-    color: theme.colors.primary,
-    textDecorationLine: 'underline',
-  },
-  submitButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 16,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  submitButtonText: {
-    fontFamily: theme.typography.display,
-    fontSize: 16,
-    color: theme.colors.primaryForeground,
+  buttonMargin: {
+    paddingTop: 8,
+    width: '100%',
   },
 });
